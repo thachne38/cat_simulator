@@ -1,0 +1,656 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/main"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#F5EFE6"
+    tools:context=".MainActivity">
+
+    <!-- Center 2D Room Game Canvas (Living Room / Bedroom / Bathroom) -->
+    <com.zendastudio.animalsimulator.LivingRoomGameView
+        android:id="@+id/gameView"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent" />
+
+    <!-- Top-Left: Icon-Only Gold Pill & Room/Cat Icon Pill -->
+    <LinearLayout
+        android:id="@+id/topHudBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Gold Pill -->
+        <LinearLayout
+            android:id="@+id/btnGoldPill"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="14dp">
+
+            <TextView
+                android:id="@+id/tvGold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🪙 600"
+                android:textColor="#FFD54F"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Current Room & Cat Quick Icon Pill -->
+        <LinearLayout
+            android:id="@+id/btnCatStatusPill"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+
+            <TextView
+                android:id="@+id/tvCatStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="🏠 🐱"
+                android:textColor="#FFF8E1"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Exit Bathroom button (Only visible when inside Bathroom) -->
+        <TextView
+            android:id="@+id/btnExitBathroom"
+            android:layout_width="44dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="🚪"
+            android:textColor="#FFD54F"
+            android:textSize="18sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Top-Right: Icon-Only Zoom Controls & Rotate -->
+    <LinearLayout
+        android:id="@+id/topRightBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:layout_marginEnd="12dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <TextView
+            android:id="@+id/btnZoomOut"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="➖"
+            android:textColor="#FFE0B2"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/btnZoomReset"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginHorizontal="4dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="10dp"
+            android:text="100%"
+            android:textColor="#FFD54F"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/btnZoomIn"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="➕"
+            android:textColor="#FFE0B2"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/btnRotateScreen"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="🔄"
+            android:textColor="#FFE0B2"
+            android:textSize="16sp" />
+    </LinearLayout>
+
+    <!-- LEFT BORDER: ICON-ONLY GAME BUTTONS (🎒 Bag, 👕 Cat Wardrobe/Color, 🪑 Place/Edit, 📐 Floor Border) -->
+    <LinearLayout
+        android:id="@+id/leftSideMenu"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginStart="12dp"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/topHudBar">
+
+        <TextView
+            android:id="@+id/btnBag"
+            android:layout_width="50dp"
+            android:layout_height="48dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="🎒"
+            android:textColor="#FFF8E1"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/btnWardrobe"
+            android:layout_width="50dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="👕"
+            android:textColor="#FFF8E1"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/btnEditRoom"
+            android:layout_width="50dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="🪑"
+            android:textColor="#FFF8E1"
+            android:textSize="20sp" />
+
+        <TextView
+            android:id="@+id/btnToggleBorder"
+            android:layout_width="50dp"
+            android:layout_height="48dp"
+            android:layout_marginTop="6dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="📐"
+            android:textColor="#FFF8E1"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+    <!-- RIGHT BORDER: ONLY SHOPPING ICON -->
+    <LinearLayout
+        android:id="@+id/rightSideMenu"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginEnd="12dp"
+        android:orientation="vertical"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/topRightBar">
+
+        <TextView
+            android:id="@+id/btnShop"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="🛒"
+            android:textColor="#FFD54F"
+            android:textSize="22sp" />
+    </LinearLayout>
+
+    <!-- BOTTOM-LEFT: Clean 360 Degree Virtual Joystick -->
+    <com.zendastudio.animalsimulator.Joystick360View
+        android:id="@+id/joystick360"
+        android:layout_width="132dp"
+        android:layout_height="132dp"
+        android:layout_marginStart="12dp"
+        android:layout_marginBottom="12dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent" />
+
+    <!-- BOTTOM-CENTER: ACTION PROGRESS BAR -->
+    <LinearLayout
+        android:id="@+id/layoutActionProgress"
+        android:layout_width="240dp"
+        android:layout_height="44dp"
+        android:layout_marginBottom="18dp"
+        android:background="@drawable/bg_hud_pill"
+        android:elevation="10dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="14dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/tvActionProgressIcon"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="🛁"
+            android:textSize="20sp" />
+
+        <ProgressBar
+            android:id="@+id/pbActionProgress"
+            style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="0dp"
+            android:layout_height="14dp"
+            android:layout_marginHorizontal="10dp"
+            android:layout_weight="1"
+            android:max="100"
+            android:progress="50"
+            android:progressTint="#00E676" />
+
+        <TextView
+            android:id="@+id/tvActionProgressPct"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="50%"
+            android:textColor="#FFD54F"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <!-- POPUP CARD WHEN TAPPING ON THE CAT: Icon-based Độ bẩn, Sức khỏe, Độ đói + Nút Phòng tắm (🚿) & Tủ đồ mèo (👕) -->
+    <LinearLayout
+        android:id="@+id/cardCatInfo"
+        android:layout_width="270dp"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_cat_info_card"
+        android:elevation="12dp"
+        android:orientation="vertical"
+        android:padding="14dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:contentDescription="Cat Avatar"
+                android:src="@drawable/cat_sits_still" />
+
+            <View
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <!-- Nút Mặc đồ & Đổi màu mèo -->
+            <TextView
+                android:id="@+id/btnInfoOpenWardrobe"
+                android:layout_width="44dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_side_icon_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="👕"
+                android:textSize="16sp" />
+
+            <!-- Nút vào Phòng tắm từ màn thông tin -->
+            <TextView
+                android:id="@+id/btnInfoGoBathRoom"
+                android:layout_width="44dp"
+                android:layout_height="34dp"
+                android:layout_marginEnd="6dp"
+                android:background="@drawable/bg_tab_selected"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="🚿"
+                android:textSize="16sp" />
+
+            <TextView
+                android:id="@+id/btnCloseCatInfo"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_side_icon_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="✖"
+                android:textColor="#FFF8E1"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 1. Độ bẩn (🛁) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="28dp"
+                android:layout_height="wrap_content"
+                android:text="🛁"
+                android:textSize="18sp" />
+
+            <ProgressBar
+                android:id="@+id/pbDirtiness"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="12dp"
+                android:layout_marginHorizontal="8dp"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="28"
+                android:progressTint="#4FC3F7" />
+
+            <TextView
+                android:id="@+id/tvInfoDirtiness"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="28%"
+                android:textColor="#4FC3F7"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 2. Sức khỏe (❤️) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="28dp"
+                android:layout_height="wrap_content"
+                android:text="❤️"
+                android:textSize="18sp" />
+
+            <ProgressBar
+                android:id="@+id/pbHealth"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="12dp"
+                android:layout_marginHorizontal="8dp"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="94"
+                android:progressTint="#81C784" />
+
+            <TextView
+                android:id="@+id/tvInfoHealth"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="94%"
+                android:textColor="#81C784"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 3. Độ đói (🍲) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="10dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="28dp"
+                android:layout_height="wrap_content"
+                android:text="🍲"
+                android:textSize="18sp" />
+
+            <ProgressBar
+                android:id="@+id/pbHunger"
+                style="?android:attr/progressBarStyleHorizontal"
+                android:layout_width="0dp"
+                android:layout_height="12dp"
+                android:layout_marginHorizontal="8dp"
+                android:layout_weight="1"
+                android:max="100"
+                android:progress="25"
+                android:progressTint="#FFB74D" />
+
+            <TextView
+                android:id="@+id/tvInfoHunger"
+                android:layout_width="42dp"
+                android:layout_height="wrap_content"
+                android:gravity="end"
+                android:text="25%"
+                android:textColor="#FFB74D"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- VISUAL ICON-ONLY TABBED GRID MODAL (Used for Shopping 🛒, Bag 🎒, and Cat Fashion Wardrobe 👕) -->
+    <LinearLayout
+        android:id="@+id/cardShopModal"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:layout_marginHorizontal="72dp"
+        android:layout_marginVertical="18dp"
+        android:background="@drawable/bg_cat_info_card"
+        android:elevation="16dp"
+        android:orientation="vertical"
+        android:padding="12dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <!-- Modal Header (Icon + Gold + Close) -->
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvShopModalTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="🛒"
+                android:textColor="#FFD54F"
+                android:textSize="22sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvShopModalGold"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="12dp"
+                android:background="@drawable/bg_hud_pill"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="5dp"
+                android:text="🪙 600"
+                android:textColor="#FFD54F"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnCloseShopModal"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="@drawable/bg_side_icon_btn"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="✖"
+                android:textColor="#FFF8E1"
+                android:textSize="14sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- 4 Icon-Only Category Tabs Row -->
+        <LinearLayout
+            android:id="@+id/layoutShopTabs"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tabCatToys"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginEnd="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tab_selected"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="🐾"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/tabPlants"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tab_unselected"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="🪴"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/tabElectronics"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginHorizontal="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tab_unselected"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="📺"
+                android:textSize="18sp" />
+
+            <TextView
+                android:id="@+id/tabHousehold"
+                android:layout_width="0dp"
+                android:layout_height="38dp"
+                android:layout_marginStart="4dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_tab_unselected"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center"
+                android:text="🛋️"
+                android:textSize="18sp" />
+        </LinearLayout>
+
+        <!-- Visual Grid of Items -->
+        <GridView
+            android:id="@+id/gridShopItems"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="10dp"
+            android:layout_weight="1"
+            android:horizontalSpacing="10dp"
+            android:numColumns="4"
+            android:stretchMode="columnWidth"
+            android:verticalSpacing="10dp" />
+    </LinearLayout>
+
+    <!-- BOTTOM-CENTER: Icon-Only Furniture Placement Mode Toolbar -->
+    <LinearLayout
+        android:id="@+id/layoutPlacementBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="16dp"
+        android:background="@drawable/bg_edit_banner"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <TextView
+            android:id="@+id/btnStoreItem"
+            android:layout_width="48dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="📥"
+            android:textSize="18sp" />
+
+        <TextView
+            android:id="@+id/btnDoneEdit"
+            android:layout_width="48dp"
+            android:layout_height="40dp"
+            android:layout_marginStart="10dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="✅"
+            android:textSize="18sp" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>

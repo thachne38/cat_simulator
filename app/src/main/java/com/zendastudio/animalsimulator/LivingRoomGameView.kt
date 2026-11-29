@@ -667,8 +667,11 @@ class LivingRoomGameView @JvmOverloads constructor(
 
     fun placeNewItemInRoom(type: GameItemType): PlacedItem {
         val poly = currentSafePolygon()
-        val clamped = clampToPolygon(catU, (catV + 0.04f).coerceAtMost(0.76f), poly)
-        val newItem = PlacedItem(0L, currentRoom, type, clamped.x, clamped.y)
+        val spawnU = if (type == GameItemType.SOFA_CORNER_L) 0.50f else catU
+        val spawnV = if (type == GameItemType.SOFA_CORNER_L) 0.45f else (catV + 0.04f).coerceAtMost(0.76f)
+        val clamped = clampToPolygon(spawnU, spawnV, poly)
+        val autoFlip = type.autoAlignWall && clamped.x > 0.52f
+        val newItem = PlacedItem(0L, currentRoom, type, clamped.x, clamped.y, autoFlip)
         allPlacedItems.add(newItem)
         isEditMode = true
         selectedPlacedItem = newItem
@@ -677,6 +680,14 @@ class LivingRoomGameView @JvmOverloads constructor(
         spawnParticle(newItem.u, newItem.v - 0.06f, type.icon, Color.parseColor("#81C784"))
         invalidate()
         return newItem
+    }
+
+    fun rotateSelectedPlacedItem(): Boolean {
+        val current = selectedPlacedItem ?: return false
+        current.flipped = !current.flipped
+        eventListener?.onItemMovedInRoom(current)
+        invalidate()
+        return true
     }
 
     fun removeSelectedPlacedItemToBag(): Boolean {
@@ -1213,7 +1224,7 @@ class LivingRoomGameView @JvmOverloads constructor(
             canvas.drawOval(sx - r, sy - r * 0.55f, sx + r, sy + r * 0.55f, selectionRingPaint)
         }
 
-        ItemRenderer.drawItem(canvas, item.type, sx, sy, scale)
+        ItemRenderer.drawItem(canvas, item.type, sx, sy, scale, item.flipped)
     }
 
     private fun drawParticles(canvas: Canvas) {
@@ -1273,8 +1284,15 @@ class LivingRoomGameView @JvmOverloads constructor(
             MotionEvent.ACTION_MOVE -> {
                 if (isEditMode && isDraggingItem && selectedPlacedItem != null) {
                     val clamped = clampToPolygon(touchU, touchV, safePoly)
-                    selectedPlacedItem?.u = clamped.x
-                    selectedPlacedItem?.v = clamped.y
+                    selectedPlacedItem?.let { sel ->
+                        sel.u = clamped.x
+                        sel.v = clamped.y
+                        // Auto-align wall-oriented furniture (sofas, tables, desks, TVs) when dragged near Left or Right wall
+                        if (sel.type.autoAlignWall) {
+                            if (clamped.x < 0.44f) sel.flipped = false
+                            else if (clamped.x > 0.56f) sel.flipped = true
+                        }
+                    }
                     invalidate()
                     return true
                 }

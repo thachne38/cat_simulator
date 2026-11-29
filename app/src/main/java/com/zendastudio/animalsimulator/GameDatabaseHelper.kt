@@ -29,7 +29,7 @@ class GameDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "animal_simulator.db"
-        private const val DATABASE_VERSION = 3
+        private const val DATABASE_VERSION = 4
 
         private const val TABLE_PLAYER = "player_state"
         private const val TABLE_BAG = "bag_inventory"
@@ -78,7 +78,8 @@ class GameDatabaseHelper(context: Context) :
                 room_id TEXT NOT NULL,
                 item_type_id TEXT NOT NULL,
                 pos_u REAL NOT NULL,
-                pos_v REAL NOT NULL
+                pos_v REAL NOT NULL,
+                flipped INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -147,10 +148,13 @@ class GameDatabaseHelper(context: Context) :
 
                 // Starter items in Bag
                 val starterBag = mapOf(
-                    GameItemType.POTTED_PLANT to 1,
+                    GameItemType.SOFA_CORNER_L to 1,
+                    GameItemType.DINING_SET_WOOD to 1,
+                    GameItemType.SOFA_ROYAL_VELVET to 1,
+                    GameItemType.CAFE_TABLE_SET to 1,
+                    GameItemType.STUDY_DESK_SET to 1,
                     GameItemType.SMART_TV to 1,
-                    GameItemType.CAT_TREE to 1,
-                    GameItemType.SOFA_CHAIR to 1
+                    GameItemType.CAT_TREE to 1
                 )
                 for ((type, qty) in starterBag) {
                     val bagValues = ContentValues().apply {
@@ -160,18 +164,21 @@ class GameDatabaseHelper(context: Context) :
                     db.insert(TABLE_BAG, null, bagValues)
                 }
 
-                // Starter items placed across all 3 rooms
+                // Starter items placed across all 3 rooms (aligned to room walls!)
                 val starterPlaced = listOf(
-                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.COZY_RUG, 0.50f, 0.58f),
-                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.FOOD_BOWL, 0.36f, 0.59f),
-                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.YARN_BALL, 0.65f, 0.63f),
-                    PlacedItem(0, RoomType.BED_ROOM, GameItemType.CAT_BED, 0.45f, 0.57f),
-                    PlacedItem(0, RoomType.BED_ROOM, GameItemType.FLOOR_LAMP, 0.52f, 0.47f),
-                    PlacedItem(0, RoomType.BED_ROOM, GameItemType.POTTED_PLANT, 0.25f, 0.58f),
-                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.BATHTUB, 0.46f, 0.59f),
-                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.WATER_FAUCET, 0.55f, 0.52f),
-                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.SOAP_BAR, 0.30f, 0.66f),
-                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.HAIR_DRYER, 0.68f, 0.67f)
+                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.COZY_RUG, 0.50f, 0.59f, false),
+                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.SOFA_CHAIR, 0.34f, 0.49f, false), // Flush along Left Wall
+                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.WOOD_TABLE, 0.48f, 0.56f, false), // Isometric coffee table in front of sofa
+                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.FOOD_BOWL, 0.34f, 0.64f, false),
+                    PlacedItem(0, RoomType.LIVING_ROOM, GameItemType.YARN_BALL, 0.66f, 0.64f, false),
+                    PlacedItem(0, RoomType.BED_ROOM, GameItemType.CAT_BED, 0.45f, 0.57f, false),
+                    PlacedItem(0, RoomType.BED_ROOM, GameItemType.SOFA_PINK_CUTE, 0.33f, 0.50f, false),
+                    PlacedItem(0, RoomType.BED_ROOM, GameItemType.FLOOR_LAMP, 0.52f, 0.46f, false),
+                    PlacedItem(0, RoomType.BED_ROOM, GameItemType.POTTED_PLANT, 0.24f, 0.58f, false),
+                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.BATHTUB, 0.46f, 0.59f, false),
+                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.WATER_FAUCET, 0.55f, 0.52f, false),
+                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.SOAP_BAR, 0.30f, 0.66f, false),
+                    PlacedItem(0, RoomType.BATH_ROOM, GameItemType.HAIR_DRYER, 0.68f, 0.67f, false)
                 )
                 for (p in starterPlaced) {
                     val placedValues = ContentValues().apply {
@@ -179,6 +186,7 @@ class GameDatabaseHelper(context: Context) :
                         put("item_type_id", p.type.id)
                         put("pos_u", p.u)
                         put("pos_v", p.v)
+                        put("flipped", if (p.flipped) 1 else 0)
                     }
                     db.insert(TABLE_PLACED, null, placedValues)
                 }
@@ -318,7 +326,7 @@ class GameDatabaseHelper(context: Context) :
         val list = mutableListOf<PlacedItem>()
         val db = readableDatabase
         val cursor = db.rawQuery(
-            "SELECT uid, room_id, item_type_id, pos_u, pos_v FROM $TABLE_PLACED ORDER BY uid ASC",
+            "SELECT uid, room_id, item_type_id, pos_u, pos_v, flipped FROM $TABLE_PLACED ORDER BY uid ASC",
             null
         )
         cursor.use {
@@ -328,31 +336,34 @@ class GameDatabaseHelper(context: Context) :
                 val typeId = it.getString(2)
                 val u = it.getFloat(3)
                 val v = it.getFloat(4)
+                val flipped = it.getInt(5) != 0
                 val type = GameItemType.fromId(typeId)
                 if (type != null) {
-                    list.add(PlacedItem(uid, room, type, u, v))
+                    list.add(PlacedItem(uid, room, type, u, v, flipped))
                 }
             }
         }
         return list
     }
 
-    fun insertPlacedItem(room: RoomType, type: GameItemType, u: Float, v: Float): Long {
+    fun insertPlacedItem(room: RoomType, type: GameItemType, u: Float, v: Float, flipped: Boolean): Long {
         val db = writableDatabase
         val values = ContentValues().apply {
             put("room_id", room.id)
             put("item_type_id", type.id)
             put("pos_u", u)
             put("pos_v", v)
+            put("flipped", if (flipped) 1 else 0)
         }
         return db.insert(TABLE_PLACED, null, values)
     }
 
-    fun updatePlacedItemPosition(uid: Long, u: Float, v: Float) {
+    fun updatePlacedItemPosition(uid: Long, u: Float, v: Float, flipped: Boolean) {
         val db = writableDatabase
         val values = ContentValues().apply {
             put("pos_u", u)
             put("pos_v", v)
+            put("flipped", if (flipped) 1 else 0)
         }
         db.update(TABLE_PLACED, values, "uid = ?", arrayOf(uid.toString()))
     }

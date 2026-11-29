@@ -227,6 +227,9 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         }
 
         // Placement toolbar icon buttons
+        findViewById<View>(R.id.btnRotateItem).setOnClickListener {
+            gameView.rotateSelectedPlacedItem()
+        }
         findViewById<View>(R.id.btnStoreItem).setOnClickListener {
             gameView.removeSelectedPlacedItemToBag()
         }
@@ -650,14 +653,14 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     override fun onItemPlacedInRoom(item: PlacedItem) {
-        val insertedId = dbHelper.insertPlacedItem(item.room, item.type, item.u, item.v)
+        val insertedId = dbHelper.insertPlacedItem(item.room, item.type, item.u, item.v, item.flipped)
         item.uid = insertedId
         savePlayerStateToDatabase()
     }
 
     override fun onItemMovedInRoom(item: PlacedItem) {
         if (item.uid > 0L) {
-            dbHelper.updatePlacedItemPosition(item.uid, item.u, item.v)
+            dbHelper.updatePlacedItemPosition(item.uid, item.u, item.v, item.flipped)
         }
     }
 

@@ -630,9 +630,21 @@
         app:layout_constraintStart_toStartOf="parent">
 
         <TextView
+            android:id="@+id/btnRotateItem"
+            android:layout_width="48dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:text="🔄"
+            android:textSize="18sp" />
+
+        <TextView
             android:id="@+id/btnStoreItem"
             android:layout_width="48dp"
             android:layout_height="40dp"
+            android:layout_marginStart="10dp"
             android:background="@drawable/bg_side_icon_btn"
             android:clickable="true"
             android:focusable="true"

@@ -38,11 +38,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     private lateinit var btnZoomReset: TextView
     private lateinit var layoutPlacementBar: LinearLayout
 
-    // Bottom Action Progress Bar Views
-    private lateinit var layoutActionProgress: View
-    private lateinit var tvActionProgressIcon: TextView
-    private lateinit var pbActionProgress: ProgressBar
-    private lateinit var tvActionProgressPct: TextView
 
     // Cat Info Card Popup Views
     private lateinit var cardCatInfo: View
@@ -68,12 +63,19 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     private var currentShopCategory = ShopCategory.CAT_TOYS
     private var currentWardrobeTabIndex = 0 // 0=Fur Color (🎨), 1=Hats (👑), 2=Glasses (🕶️), 3=Neck/Back (🎀)
 
+    private var avatarRes = R.drawable.farm_farmer
     private var goldCount = 600
+    private var farmState = FarmState()
+    private var farmScreen: FarmScreen? = null
+    private val farmBack = object : androidx.activity.OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() { farmScreen?.back() }
+    }
     private val bagInventory = LinkedHashMap<GameItemType, Int>()
     private val unlockedCosmetics = mutableSetOf<String>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, farmBack)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
 
@@ -97,11 +99,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         btnZoomReset = findViewById(R.id.btnZoomReset)
         layoutPlacementBar = findViewById(R.id.layoutPlacementBar)
 
-        // Bottom Action Progress Bar bindings
-        layoutActionProgress = findViewById(R.id.layoutActionProgress)
-        tvActionProgressIcon = findViewById(R.id.tvActionProgressIcon)
-        pbActionProgress = findViewById(R.id.pbActionProgress)
-        tvActionProgressPct = findViewById(R.id.tvActionProgressPct)
 
         // Cat Info Panel bindings
         cardCatInfo = findViewById(R.id.cardCatInfo)
@@ -127,6 +124,34 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
         // Load persisted data from SQLite Database
         loadAllStateFromDatabase()
+        val preferences = getSharedPreferences("avatar", MODE_PRIVATE)
+        fun choose(female: Boolean) {
+            avatarRes = if (female) R.drawable.farmer_female else R.drawable.farm_farmer
+            gameView.chooseAvatar(avatarRes)
+            preferences.edit().putBoolean("female", female).apply()
+        }
+        choose(preferences.getBoolean("female", false))
+        if (savedInstanceState == null) {
+            val choices = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER }
+            val picker = androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Chọn nhân vật của bạn").setView(choices).setCancelable(false).create()
+            for (female in listOf(false,true)) {
+                val label = if (female) "Nữ" else "Nam"
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
+                    setOnClickListener { choose(female); picker.dismiss() }
+                    isFocusable = true; contentDescription = label
+                }
+                val portrait = android.widget.ImageView(this).apply {
+                    setImageResource(if (female) R.drawable.farmer_female else R.drawable.farm_farmer)
+                    scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+                }
+                card.addView(portrait,LinearLayout.LayoutParams(-1,(resources.displayMetrics.density*124).toInt()))
+                card.addView(TextView(this).apply { text = label; textSize = 20f })
+                choices.addView(card,LinearLayout.LayoutParams(0,-2,1f))
+            }
+            picker.show()
+        }
 
         // Connect 360-degree virtual joystick
         joystick360.listener = object : Joystick360View.OnJoystickMoveListener {
@@ -188,8 +213,12 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
         // Right border icon button: Shopping (🛒)
         findViewById<View>(R.id.btnShop).setOnClickListener {
-            openVisualShopModal(ShopCategory.CAT_TOYS)
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Cửa hàng")
+                .setItems(arrayOf("🛋️  Nội thất", "🥣  Thức ăn cho mèo")) { _, i ->
+                    if (i == 0) openVisualShopModal(ShopCategory.CAT_TOYS) else buyFood()
+                }.show()
         }
+        findViewById<View>(R.id.btnFarm).setOnClickListener { openFarm() }
 
         // Cat Info Panel buttons
         findViewById<View>(R.id.btnCloseCatInfo).setOnClickListener {
@@ -227,6 +256,8 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         }
 
         // Placement toolbar icon buttons
+        findViewById<View>(R.id.btnItemSmaller).setOnClickListener { gameView.resizeSelectedItem(-PlacedItem.SIZE_STEP) }
+        findViewById<View>(R.id.btnItemLarger).setOnClickListener { gameView.resizeSelectedItem(PlacedItem.SIZE_STEP) }
         findViewById<View>(R.id.btnRotateItem).setOnClickListener {
             gameView.rotateSelectedPlacedItem()
         }
@@ -248,6 +279,9 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
     private fun loadAllStateFromDatabase() {
         val savedPlayer = dbHelper.loadPlayerState()
+        farmState = dbHelper.loadFarmState()
+        gameView.foodStock = farmState
+        gameView.onBowlTapped = ::fillFoodBowl
         val savedBag = dbHelper.loadBagInventory()
         val savedPlaced = dbHelper.loadPlacedItems()
         val savedCosmetics = dbHelper.loadUnlockedCosmetics()
@@ -261,10 +295,15 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     private fun savePlayerStateToDatabase() {
-        dbHelper.savePlayerState(
+        dbHelper.saveFarmAndPlayer(
+            farmState,
             SavedPlayerState(
                 gold = goldCount,
                 currentRoom = gameView.currentRoom,
+                catRoom = gameView.catRoom,
+                playerU = gameView.playerU,
+                playerV = gameView.playerV,
+                carried = gameView.carried,
                 catU = gameView.catU,
                 catV = gameView.catV,
                 facingLeft = gameView.facingLeft,
@@ -288,7 +327,74 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         savePlayerStateToDatabase()
     }
 
+    private fun closeFarm() {
+        val screen = farmScreen ?: return
+        (screen.parent as? ViewGroup)?.removeView(screen)
+        findViewById<View>(R.id.main).visibility = View.VISIBLE
+        androidx.core.view.WindowCompat.getInsetsController(window,window.decorView)
+            .show(WindowInsetsCompat.Type.systemBars())
+        farmScreen = null
+        farmBack.isEnabled = false
+    }
+
+    private fun openFarm() {
+        if (farmScreen != null) return
+        cardShopModal.visibility = View.GONE
+        cardCatInfo.visibility = View.GONE
+        gameView.setJoystickInput(0f, 0f, 0f)
+        farmScreen = FarmScreen(this, avatarRes, farmState, { goldCount }, { index, crop ->
+            val planted = farmState.plant(index, crop, goldCount, System.currentTimeMillis())
+            if (planted) {
+                goldCount -= crop.seedPrice
+                updateGoldUi()
+                savePlayerStateToDatabase()
+            }
+            planted
+        }, { savePlayerStateToDatabase() }, ::closeFarm).also { screen ->
+            findViewById<View>(R.id.main).visibility = View.GONE
+            findViewById<ViewGroup>(android.R.id.content).addView(screen, ViewGroup.LayoutParams(-1,-1))
+            androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
+                systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                hide(WindowInsetsCompat.Type.systemBars())
+            }
+            farmBack.isEnabled = true
+        }
+    }
+
     // ---- 1) Visual Icon-Only Shopping Modal (🛒) ----
+
+    private fun buyFood() {
+        val meals = FarmMeal.entries
+        androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Thức ăn • 🪙 $goldCount")
+            .setItems(meals.map { "${it.icon} ${it.title} • ${it.price} vàng" }.toTypedArray()) { _, i ->
+                val meal = meals[i]
+                val message = if (goldCount >= meal.price) {
+                    goldCount -= meal.price
+                    farmState.meals[meal] = (farmState.meals[meal] ?: 0) + 1
+                    updateGoldUi()
+                    savePlayerStateToDatabase()
+                    "Đã thêm ${meal.title} vào kho."
+                } else "Không đủ vàng."
+                android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_SHORT).show()
+            }.setNegativeButton("Đóng",null).show()
+    }
+
+    private fun fillFoodBowl(bowl: PlacedItem) {
+        val available = FarmMeal.entries.filter { (farmState.meals[it] ?: 0) > 0 }
+        val menu = androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Thêm thức ăn vào bát")
+        if (available.isEmpty()) {
+            menu.setMessage("Kho hết thức ăn. Nấu ở nông trại hoặc mua trong cửa hàng.")
+                .setPositiveButton("Mua thức ăn") { _, _ -> buyFood() }
+        } else {
+            menu.setItems(available.map { "${it.icon} ${it.title} ×${farmState.meals[it]}" }.toTypedArray()) { _, i ->
+                if (bowl in gameView.allPlacedItems && farmState.fillBowl(bowl.uid,available[i])) {
+                    savePlayerStateToDatabase()
+                    gameView.invalidate()
+                }
+            }
+        }
+        menu.setNegativeButton("Đóng",null).show()
+    }
 
     private fun openVisualShopModal(category: ShopCategory) {
         modalMode = ModalMode.SHOP
@@ -622,17 +728,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         savePlayerStateToDatabase()
     }
 
-    override fun onActionProgressUpdated(isActive: Boolean, icon: String, progressPercent: Int) {
-        if (isActive) {
-            layoutActionProgress.visibility = View.VISIBLE
-            tvActionProgressIcon.text = icon
-            pbActionProgress.progress = progressPercent
-            tvActionProgressPct.text = "$progressPercent%"
-        } else {
-            layoutActionProgress.visibility = View.GONE
-        }
-    }
-
     override fun onZoomChanged(zoomScale: Float) {
         btnZoomReset.text = "${(zoomScale * 100).roundToInt()}%"
     }
@@ -648,24 +743,32 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     override fun onPlacementSelectionChanged(selectedItem: PlacedItem?, isEditMode: Boolean) {
+        val size = selectedItem?.sizePercent
+        findViewById<TextView>(R.id.itemSizeLabel).text = size?.let { "$it%" } ?: "—"
+        for ((id, enabled) in listOf(R.id.btnItemSmaller to (size != null && size > PlacedItem.MIN_SIZE),
+            R.id.btnItemLarger to (size != null && size < PlacedItem.MAX_SIZE))) {
+            findViewById<View>(id).apply { isEnabled = enabled; alpha = if (enabled) 1f else .45f }
+        }
         layoutPlacementBar.visibility = if (isEditMode) View.VISIBLE else View.GONE
         btnEditRoom.text = if (isEditMode) "✅" else "🪑"
     }
 
     override fun onItemPlacedInRoom(item: PlacedItem) {
-        val insertedId = dbHelper.insertPlacedItem(item.room, item.type, item.u, item.v, item.flipped)
+        val insertedId = dbHelper.insertPlacedItem(item.room, item.type, item.u, item.v, item.flipped, item.sizePercent)
         item.uid = insertedId
         savePlayerStateToDatabase()
     }
 
     override fun onItemMovedInRoom(item: PlacedItem) {
         if (item.uid > 0L) {
-            dbHelper.updatePlacedItemPosition(item.uid, item.u, item.v, item.flipped)
+            dbHelper.updatePlacedItemPosition(item.uid, item.u, item.v, item.flipped, item.sizePercent)
         }
     }
 
     override fun onItemReturnedToBag(item: PlacedItem) {
         if (item.uid > 0L) {
+            farmState.returnBowlFood(item.uid)
+            savePlayerStateToDatabase()
             dbHelper.deletePlacedItem(item.uid)
         }
         val newQty = (bagInventory[item.type] ?: 0) + 1

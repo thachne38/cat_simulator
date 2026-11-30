@@ -4,6 +4,8 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import org.json.JSONArray
+import org.json.JSONObject
 
 data class SavedPlayerState(
     val gold: Int,
@@ -21,7 +23,11 @@ data class SavedPlayerState(
     val equippedHat: CatOutfit?,
     val equippedGlasses: CatOutfit?,
     val equippedNeck: CatOutfit?,
-    val equippedBack: CatOutfit?
+    val equippedBack: CatOutfit?,
+    val catRoom: RoomType = currentRoom,
+    val playerU: Float = .5f,
+    val playerV: Float = .65f,
+    val carried: Boolean = false
 )
 
 class GameDatabaseHelper(context: Context) :
@@ -29,7 +35,7 @@ class GameDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "animal_simulator.db"
-        private const val DATABASE_VERSION = 4
+        private const val DATABASE_VERSION = 7
 
         private const val TABLE_PLAYER = "player_state"
         private const val TABLE_BAG = "bag_inventory"
@@ -38,12 +44,17 @@ class GameDatabaseHelper(context: Context) :
     }
 
     override fun onCreate(db: SQLiteDatabase) {
+        createFarmTable(db)
         db.execSQL(
             """
             CREATE TABLE $TABLE_PLAYER (
                 id INTEGER PRIMARY KEY,
                 gold INTEGER NOT NULL,
                 current_room TEXT NOT NULL,
+                cat_room TEXT,
+                player_u REAL NOT NULL DEFAULT 0.5,
+                player_v REAL NOT NULL DEFAULT 0.65,
+                carried INTEGER NOT NULL DEFAULT 0,
                 cat_u REAL NOT NULL,
                 cat_v REAL NOT NULL,
                 facing_left INTEGER NOT NULL,
@@ -79,7 +90,8 @@ class GameDatabaseHelper(context: Context) :
                 item_type_id TEXT NOT NULL,
                 pos_u REAL NOT NULL,
                 pos_v REAL NOT NULL,
-                flipped INTEGER NOT NULL DEFAULT 0
+                flipped INTEGER NOT NULL DEFAULT 0,
+                size_percent INTEGER NOT NULL DEFAULT 100
             )
             """.trimIndent()
         )
@@ -94,11 +106,86 @@ class GameDatabaseHelper(context: Context) :
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion >= 4) {
+            createFarmTable(db)
+            if (oldVersion < 7) db.execSQL("ALTER TABLE $TABLE_PLACED ADD COLUMN size_percent INTEGER NOT NULL DEFAULT 100")
+            if (oldVersion < 6) {
+                db.execSQL("ALTER TABLE $TABLE_PLAYER ADD COLUMN cat_room TEXT")
+                db.execSQL("ALTER TABLE $TABLE_PLAYER ADD COLUMN player_u REAL NOT NULL DEFAULT 0.5")
+                db.execSQL("ALTER TABLE $TABLE_PLAYER ADD COLUMN player_v REAL NOT NULL DEFAULT 0.65")
+                db.execSQL("ALTER TABLE $TABLE_PLAYER ADD COLUMN carried INTEGER NOT NULL DEFAULT 0")
+            }
+            return
+        }
         db.execSQL("DROP TABLE IF EXISTS $TABLE_PLAYER")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_BAG")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_PLACED")
         db.execSQL("DROP TABLE IF EXISTS $TABLE_COSMETICS")
         onCreate(db)
+    }
+
+    private fun createFarmTable(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS farm_state (id INTEGER PRIMARY KEY, data TEXT NOT NULL)")
+    }
+
+    fun loadFarmState(): FarmState {
+        val state = FarmState()
+        readableDatabase.rawQuery("SELECT data FROM farm_state WHERE id = 1", null).use { cursor ->
+            if (!cursor.moveToFirst()) return state
+            val json = JSONObject(cursor.getString(0))
+            val plots = json.getJSONArray("plots")
+            json.optJSONArray("tilled")?.let { rows ->
+                for (i in 0 until rows.length()) {
+                    val index = rows.optInt(i, -1)
+                    if (index in state.plots.indices) state.tilled.add(index)
+                }
+            }
+            state.plots.indices.forEach { index ->
+                val plot = plots.optJSONObject(index)
+                if (plot != null) {
+                    val crop = FarmCrop.entries.find { it.name == plot.optString("crop") }
+                    if (crop != null) state.plots[index] = FarmPlot(crop, plot.getLong("plantedAt"))
+                }
+            }
+            val produce = json.getJSONObject("produce")
+            FarmCrop.entries.forEach { state.produce[it] = produce.optInt(it.name).coerceAtLeast(0) }
+            json.optJSONObject("bowls")?.let { bowls ->
+                for (key in bowls.keys()) {
+                    val uid = key.toLongOrNull() ?: continue
+                    FarmMeal.entries.find { it.name == bowls.optString(key) }?.let { state.bowls[uid] = it }
+                }
+            }
+            val meals = json.getJSONObject("meals")
+            FarmMeal.entries.forEach { state.meals[it] = meals.optInt(it.name).coerceAtLeast(0) }
+        }
+        return state
+    }
+
+    fun saveFarmAndPlayer(farm: FarmState, player: SavedPlayerState) {
+        val json = JSONObject().apply {
+            put("tilled", JSONArray(farm.tilled.toList()))
+            put("plots", JSONArray().apply {
+                farm.plots.forEach { plot ->
+                    put(if (plot == null) JSONObject.NULL else JSONObject().apply {
+                        put("crop", plot.crop.name); put("plantedAt", plot.plantedAt)
+                    })
+                }
+            })
+            put("produce", JSONObject().apply { farm.produce.forEach { (crop, n) -> put(crop.name, n) } })
+            put("bowls", JSONObject().apply { farm.bowls.forEach { (id, meal) -> put(id.toString(), meal.name) } })
+            put("meals", JSONObject().apply { farm.meals.forEach { (meal, n) -> put(meal.name, n) } })
+        }
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            savePlayerState(player)
+            db.insertWithOnConflict("farm_state", null, ContentValues().apply {
+                put("id", 1); put("data", json.toString())
+            }, SQLiteDatabase.CONFLICT_REPLACE)
+            db.setTransactionSuccessful()
+        } finally {
+            db.endTransaction()
+        }
     }
 
     fun ensureSeeded() {
@@ -207,6 +294,10 @@ class GameDatabaseHelper(context: Context) :
                 SavedPlayerState(
                     gold = it.getInt(it.getColumnIndexOrThrow("gold")),
                     currentRoom = RoomType.fromId(it.getString(it.getColumnIndexOrThrow("current_room"))),
+                    catRoom = RoomType.fromId(it.getString(it.getColumnIndexOrThrow("cat_room")) ?: it.getString(it.getColumnIndexOrThrow("current_room"))),
+                    playerU = it.getFloat(it.getColumnIndexOrThrow("player_u")),
+                    playerV = it.getFloat(it.getColumnIndexOrThrow("player_v")),
+                    carried = it.getInt(it.getColumnIndexOrThrow("carried")) != 0,
                     catU = it.getFloat(it.getColumnIndexOrThrow("cat_u")),
                     catV = it.getFloat(it.getColumnIndexOrThrow("cat_v")),
                     facingLeft = it.getInt(it.getColumnIndexOrThrow("facing_left")) != 0,
@@ -251,6 +342,10 @@ class GameDatabaseHelper(context: Context) :
             put("id", 1)
             put("gold", state.gold)
             put("current_room", state.currentRoom.id)
+            put("cat_room", state.catRoom.id)
+            put("player_u", state.playerU)
+            put("player_v", state.playerV)
+            put("carried", if (state.carried) 1 else 0)
             put("cat_u", state.catU)
             put("cat_v", state.catV)
             put("facing_left", if (state.facingLeft) 1 else 0)
@@ -326,7 +421,7 @@ class GameDatabaseHelper(context: Context) :
         val list = mutableListOf<PlacedItem>()
         val db = readableDatabase
         val cursor = db.rawQuery(
-            "SELECT uid, room_id, item_type_id, pos_u, pos_v, flipped FROM $TABLE_PLACED ORDER BY uid ASC",
+            "SELECT uid, room_id, item_type_id, pos_u, pos_v, flipped, size_percent FROM $TABLE_PLACED ORDER BY uid ASC",
             null
         )
         cursor.use {
@@ -339,14 +434,14 @@ class GameDatabaseHelper(context: Context) :
                 val flipped = it.getInt(5) != 0
                 val type = GameItemType.fromId(typeId)
                 if (type != null) {
-                    list.add(PlacedItem(uid, room, type, u, v, flipped))
+                    list.add(PlacedItem(uid, room, type, u, v, flipped, it.getInt(6).coerceIn(PlacedItem.MIN_SIZE, PlacedItem.MAX_SIZE)))
                 }
             }
         }
         return list
     }
 
-    fun insertPlacedItem(room: RoomType, type: GameItemType, u: Float, v: Float, flipped: Boolean): Long {
+    fun insertPlacedItem(room: RoomType, type: GameItemType, u: Float, v: Float, flipped: Boolean, sizePercent: Int): Long {
         val db = writableDatabase
         val values = ContentValues().apply {
             put("room_id", room.id)
@@ -354,16 +449,18 @@ class GameDatabaseHelper(context: Context) :
             put("pos_u", u)
             put("pos_v", v)
             put("flipped", if (flipped) 1 else 0)
+            put("size_percent", sizePercent)
         }
         return db.insert(TABLE_PLACED, null, values)
     }
 
-    fun updatePlacedItemPosition(uid: Long, u: Float, v: Float, flipped: Boolean) {
+    fun updatePlacedItemPosition(uid: Long, u: Float, v: Float, flipped: Boolean, sizePercent: Int) {
         val db = writableDatabase
         val values = ContentValues().apply {
             put("pos_u", u)
             put("pos_v", v)
             put("flipped", if (flipped) 1 else 0)
+            put("size_percent", sizePercent)
         }
         db.update(TABLE_PLACED, values, "uid = ?", arrayOf(uid.toString()))
     }

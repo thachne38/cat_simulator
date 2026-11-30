@@ -85,6 +85,24 @@ enum class GameItemType(
     CAFE_TABLE_SET("cafe_table_set", ShopCategory.HOUSEHOLD, 210, "☕", CatState.RELAXING, autoAlignWall = true),
     STUDY_DESK_SET("study_desk_set", ShopCategory.HOUSEHOLD, 250, "💻", CatState.RELAXING, autoAlignWall = true),
 
+    DOUBLE_BED("double_bed", ShopCategory.HOUSEHOLD, 340, "🛏️", CatState.SLEEPING, autoAlignWall = true),
+    SINGLE_BED("single_bed", ShopCategory.HOUSEHOLD, 210, "🛌", CatState.SLEEPING, autoAlignWall = true),
+    BUNK_BED("bunk_bed", ShopCategory.HOUSEHOLD, 430, "🛏️", CatState.SLEEPING, autoAlignWall = true),
+    NIGHTSTAND("nightstand", ShopCategory.HOUSEHOLD, 85, "🗄️", null, autoAlignWall = true),
+    WARDROBE("wardrobe", ShopCategory.HOUSEHOLD, 290, "🚪", null, autoAlignWall = true),
+    DRESSER("dresser", ShopCategory.HOUSEHOLD, 195, "🗄️", null, autoAlignWall = true),
+    BOOKCASE("bookcase", ShopCategory.HOUSEHOLD, 235, "📚", null, autoAlignWall = true),
+    BENCH("bench", ShopCategory.HOUSEHOLD, 135, "🪑", CatState.RELAXING, autoAlignWall = true),
+    DINING_CHAIR("dining_chair", ShopCategory.HOUSEHOLD, 95, "🪑", CatState.RELAXING, autoAlignWall = true),
+    COFFEE_TABLE("coffee_table", ShopCategory.HOUSEHOLD, 120, "☕", null, autoAlignWall = true),
+    VANITY("vanity", ShopCategory.HOUSEHOLD, 260, "🪞", null, autoAlignWall = true),
+    RETRO_TV("retro_tv", ShopCategory.ELECTRONICS, 185, "📺", CatState.RELAXING, autoAlignWall = true),
+    TV_CONSOLE("tv_console", ShopCategory.ELECTRONICS, 365, "📺", CatState.RELAXING, autoAlignWall = true),
+    RAIN_SHOWER("rain_shower", ShopCategory.HOUSEHOLD, 185, "🚿", CatState.BATH_RINSE),
+    CEDAR_TUB("cedar_tub", ShopCategory.HOUSEHOLD, 290, "🛁", CatState.BATH_TUB),
+    PALM("parlor_palm", ShopCategory.PLANTS, 145, "🌴", null),
+    LAVENDER("lavender", ShopCategory.PLANTS, 105, "🪻", null),
+    SNAKE_PLANT("snake_plant", ShopCategory.PLANTS, 115, "🌱", null),
     FLOOR_LAMP("floor_lamp", ShopCategory.HOUSEHOLD, 130, "💡", null),
     BATHTUB("bathtub", ShopCategory.HOUSEHOLD, 240, "🛁", CatState.BATH_TUB, autoAlignWall = true),
     WATER_FAUCET("water_faucet", ShopCategory.HOUSEHOLD, 120, "🚿", CatState.BATH_RINSE),
@@ -101,8 +119,15 @@ data class PlacedItem(
     val type: GameItemType,
     var u: Float,
     var v: Float,
-    var flipped: Boolean = false // false = aligned to Left Wall, true = aligned to Right Wall
-)
+    var flipped: Boolean = false,
+    var sizePercent: Int = 100
+) {
+    companion object {
+        const val MIN_SIZE = 50
+        const val MAX_SIZE = 200
+        const val SIZE_STEP = 10
+    }
+}
 
 object ItemRenderer {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -213,13 +238,100 @@ object ItemRenderer {
         if (drawStroke) canvas.drawPath(tempPath, strokePaint)
     }
 
+    private fun drawFurniture(canvas: Canvas, type: GameItemType, sx: Float, sy: Float, scale: Float) {
+        val oak = 0xffbf905f.toInt()
+        val walnut = 0xff815b45.toInt()
+        val linen = 0xffffe7c5.toInt()
+        val sage = 0xff86bfa8.toInt()
+        val blue = 0xff628ba0.toInt()
+        val coral = 0xffcf7873.toInt()
+        fun shade(color: Int, factor: Float) = Color.rgb((Color.red(color)*factor).toInt(),
+            (Color.green(color)*factor).toInt(),(Color.blue(color)*factor).toInt())
+        fun box(a:Int,b:Int,z:Int,w:Int,d:Int,h:Int,color:Int) {
+            drawIsoBox(canvas,sx,sy,a*scale,b*scale,z*scale,(a+w)*scale,(b+d)*scale,(z+h)*scale,
+                color,shade(color,.83f),shade(color,.68f),true)
+        }
+        fun legs(w:Int,d:Int,h:Int) {
+            for (a in listOf(-w,w-5)) for (b in listOf(-d,d-5)) box(a,b,0,5,5,h,walnut)
+        }
+        fun mattress(w:Int,z:Int,blanket:Int) {
+            box(-32,-w,z,64,2*w,5,oak)
+            box(-30,-w+1,z+5,60,2*w-2,5,linen)
+            box(-9,-w,z+10,38,2*w,3,blanket)
+            box(-27,-w+4,z+10,12,2*w-8,4,linen)
+        }
+        fun drawers(w:Int,d:Int,count:Int) {
+            box(-w,-d,0,w*2,d*2,count*12+4,walnut)
+            for (i in 0 until count) {
+                box(-w+1,d,3+i*12,w*2-2,2,10,oak)
+                box(-4,d+2,7+i*12,8,2,2,linen)
+            }
+        }
+        when (type) {
+            GameItemType.DOUBLE_BED, GameItemType.SINGLE_BED, GameItemType.BUNK_BED -> {
+                val w = if (type == GameItemType.DOUBLE_BED) 26 else 16
+                legs(32,w,7)
+                box(-34,-w,0,4,w*2,32,oak)
+                mattress(w,7,if (type == GameItemType.DOUBLE_BED) sage else blue)
+                if (type == GameItemType.BUNK_BED) {
+                    for (a in listOf(-32,29)) for (b in listOf(-w,w-3)) box(a,b,0,3,3,51,walnut)
+                    mattress(w,38,coral)
+                    for (a in listOf(9,22)) box(a,w,0,3,3,45,oak)
+                    for (z in 8..36 step 8) box(9,w,z,16,3,2,oak)
+                }
+            }
+            GameItemType.WARDROBE -> {
+                box(-24,-13,0,48,26,66,walnut)
+                for (a in listOf(-23,1)) {
+                    box(a,13,3,22,2,60,oak)
+                    box(if (a<0) -5 else 4,15,26,2,2,9,linen)
+                }
+            }
+            GameItemType.NIGHTSTAND -> drawers(13,12,2)
+            GameItemType.DRESSER -> drawers(26,14,3)
+            GameItemType.BOOKCASE -> {
+                box(-24,-9,0,48,3,60,walnut)
+                for (a in listOf(-24,21)) box(a,-9,0,3,19,60,oak)
+                for (z in 0..57 step 19) box(-24,-9,z,48,19,3,oak)
+                for (z in listOf(3,22,41)) for (i in 0..4)
+                    box(-17+i*6,-4,z,5,10,9+(i*7+z)%7,listOf(sage,blue,coral)[i%3])
+            }
+            GameItemType.BENCH, GameItemType.DINING_CHAIR -> {
+                val w = if (type == GameItemType.BENCH) 31 else 13
+                legs(w,13,17); box(-w,-13,17,w*2,26,4,oak)
+                box(-w+1,-12,21,w*2-2,24,3,sage)
+                box(-w,-14,21,w*2,4,17,oak)
+            }
+            GameItemType.COFFEE_TABLE -> {
+                legs(26,16,13); box(-29,-18,13,58,36,5,walnut)
+                box(-12,-5,18,14,10,2,coral); box(-10,-4,20,14,9,2,linen)
+            }
+            GameItemType.VANITY -> {
+                drawers(22,11,2); box(-16,-11,28,32,4,28,oak)
+                box(-13,-7,31,26,1,22,0xffabd5df.toInt())
+            }
+            GameItemType.RETRO_TV -> {
+                box(-19,-12,0,38,24,28,walnut)
+                box(-17,12,5,26,2,18,blue)
+                for (z in listOf(8,17)) box(12,12,z,4,3,4,linen)
+            }
+            GameItemType.TV_CONSOLE -> {
+                drawers(30,12,1); box(-7,-4,16,14,8,3,walnut)
+                box(-2,-2,19,4,4,6,walnut); box(-25,-3,25,50,5,30,0xff364250.toInt())
+                box(-23,2,27,46,1,26,blue)
+            }
+            else -> error("Unexpected furniture: $type")
+        }
+    }
+
     fun drawItem(
         canvas: Canvas,
         type: GameItemType,
         sx: Float,
         sy: Float,
         scale: Float,
-        flipped: Boolean = false
+        flipped: Boolean = false,
+        bowlFull: Boolean = false
     ) {
         strokePaint.strokeWidth = (3.0f * scale).coerceAtLeast(1.8f)
 
@@ -230,6 +342,19 @@ object ItemRenderer {
         }
 
         when (type) {
+            GameItemType.DOUBLE_BED,
+            GameItemType.SINGLE_BED,
+            GameItemType.BUNK_BED,
+            GameItemType.NIGHTSTAND,
+            GameItemType.WARDROBE,
+            GameItemType.DRESSER,
+            GameItemType.BOOKCASE,
+            GameItemType.BENCH,
+            GameItemType.DINING_CHAIR,
+            GameItemType.COFFEE_TABLE,
+            GameItemType.VANITY,
+            GameItemType.RETRO_TV,
+            GameItemType.TV_CONSOLE -> drawFurniture(canvas,type,sx,sy,scale)
             GameItemType.COZY_RUG -> {
                 // Isometric Persian/Cozy Rug aligned parallel to the room tiles!
                 drawIsoFloorQuad(canvas, sx, sy, -54f * scale, -38f * scale, 54f * scale, 38f * scale, Color.parseColor("#E57373"), true)
@@ -428,9 +553,15 @@ object ItemRenderer {
                 tempRect.set(sx - bw, sy - bh * 1.2f, sx + bw, sy + bh * 0.6f)
                 canvas.drawRoundRect(tempRect, 14f * scale, 14f * scale, fillPaint)
                 canvas.drawRoundRect(tempRect, 14f * scale, 14f * scale, strokePaint)
-                fillPaint.color = Color.parseColor("#8D6E63")
+                fillPaint.color = if (bowlFull) 0xff875635.toInt() else 0xffa1d8e9.toInt()
                 canvas.drawOval(sx - bw * 0.75f, sy - bh * 1.4f, sx + bw * 0.75f, sy - bh * 0.3f, fillPaint)
                 canvas.drawOval(sx - bw * 0.75f, sy - bh * 1.4f, sx + bw * 0.75f, sy - bh * 0.3f, strokePaint)
+                if (bowlFull) {
+                    for ((x,y) in listOf(-15 to -17,-7 to -20,3 to -18,14 to -17,-3 to -13,8 to -12)) {
+                        fillPaint.color = if (x % 2 == 0) 0xffd89946.toInt() else 0xffae713b.toInt()
+                        canvas.drawCircle(sx+x*scale,sy+y*scale,4f*scale,fillPaint)
+                    }
+                }
             }
 
             GameItemType.YARN_BALL -> {
@@ -617,6 +748,59 @@ object ItemRenderer {
             }
 
             // ---- Bathroom Items ----
+            GameItemType.RAIN_SHOWER, GameItemType.CEDAR_TUB,
+            GameItemType.PALM, GameItemType.LAVENDER, GameItemType.SNAKE_PLANT -> {
+                canvas.save()
+                canvas.translate(sx,sy)
+                canvas.scale(scale,scale)
+                fun oval(x:Int,y:Int,w:Int,h:Int,color:Int) {
+                    fillPaint.color = color
+                    canvas.drawOval((x-w).toFloat(),(y-h).toFloat(),(x+w).toFloat(),(y+h).toFloat(),fillPaint)
+                }
+                fun bar(x:Int,y:Int,x2:Int,y2:Int,width:Float,color:Int) {
+                    fillPaint.color = color
+                    fillPaint.strokeWidth = width
+                    canvas.drawLine(x.toFloat(),y.toFloat(),x2.toFloat(),y2.toFloat(),fillPaint)
+                }
+                when (type) {
+                    GameItemType.RAIN_SHOWER -> {
+                        oval(0,0,32,10,0xffa2cece.toInt())
+                        bar(-18,0,-18,-68,5f,0xff648a94.toInt())
+                        bar(-18,-68,6,-68,5f,0xff648a94.toInt())
+                        oval(8,-66,13,5,0xff456875.toInt())
+                        for (x in 0..16 step 4) bar(x,-58,x-2,-48,2f,0xff99ddea.toInt())
+                        oval(-17,-24,5,3,0xffe7bf80.toInt())
+                    }
+                    GameItemType.CEDAR_TUB -> {
+                        fillPaint.color = 0xffa06a46.toInt()
+                        canvas.drawRoundRect(-51f,-25f,51f,8f,16f,16f,fillPaint)
+                        for (x in -40..40 step 10) bar(x,-17,x,5,2f,0xff70482e.toInt())
+                        bar(-47,0,47,0,3f,0xff62686a.toInt())
+                        oval(0,-24,51,15,0xffdcac78.toInt())
+                        oval(0,-24,44,10,0xff98d5d9.toInt())
+                    }
+                    else -> {
+                        val palm = type == GameItemType.PALM
+                        val lavender = type == GameItemType.LAVENDER
+                        val green = 0xff418553.toInt()
+                        for (n in -3..3) {
+                            val x = n * (if (palm) 9 else 5)
+                            val y = (if (palm) -67 else -56) + kotlin.math.abs(n)*3
+                            bar(0,-16,if (palm) 0 else x,if (palm) -54 else y,3f,green)
+                            canvas.save()
+                            canvas.rotate(n*(if (palm) 24f else 9f),if (palm) 0f else x.toFloat(),if (palm) -54f else y.toFloat())
+                            oval(if (palm) 0 else x,if (palm) -65 else y,
+                                if (lavender) 4 else 6,if (lavender) 7 else 16,
+                                if (lavender) 0xffa487ce.toInt() else if (n%2==0) green else 0xff75ab58.toInt())
+                            canvas.restore()
+                        }
+                        fillPaint.color = if (lavender) 0xffeed4ae.toInt() else 0xffc9815c.toInt()
+                        canvas.drawRoundRect(-15f,-21f,15f,3f,6f,6f,fillPaint)
+                        oval(0,-20,17,5,0xff945e43.toInt())
+                    }
+                }
+                canvas.restore()
+            }
             GameItemType.BATHTUB -> {
                 val bw = 72f * scale
                 val bh = 46f * scale

@@ -8,6 +8,12 @@ internal object FarmMap {
     const val HEIGHT = 941f
     const val KITCHEN_X = 1170f
     const val KITCHEN_Y = 464f
+    const val ORDER_X = 1318f
+    const val ORDER_Y = 520f
+    const val POND_X = 872f
+    const val POND_Y = 280f
+    const val WELL_X = 548f
+    const val WELL_Y = 334f
     const val RADIUS = 31f
     private const val FOOT = 9f
     private val fences = listOf(
@@ -27,6 +33,22 @@ internal object FarmMap {
             1608,548,1600,722,1672,717,1672,941,1441,941,1392,865),
         intArrayOf(0,859,130,883,270,834,433,809,552,836,715,941,0,941)
     )
+
+    private val navNodes = listOf(
+        Position(1030f, 716f), // 0: Inside garden gate
+        Position(760f, 590f),  // 1: Center garden beds
+        Position(1070f, 760f), // 2: Outside gate south
+        Position(1260f, 770f), // 3: Path corner southeast
+        Position(1290f, 620f), // 4: East path mid
+        Position(1280f, 532f), // 5: Near Order Board
+        Position(ORDER_X, ORDER_Y),     // 6: Order Board
+        Position(KITCHEN_X, KITCHEN_Y), // 7: Kitchen
+        Position(885f, 392f),  // 8: Upper corridor
+        Position(POND_X, POND_Y),       // 9: Fishing Pond
+        Position(625f, 322f),  // 10: North-west corridor
+        Position(WELL_X, WELL_Y)        // 11: Stone Well
+    )
+
     private fun nearEdge(x: Float,y: Float, points: IntArray, closed: Boolean): Boolean {
         val end = if (closed) points.size else points.size - 2
         for (i in 0 until end step 2) {
@@ -123,5 +145,56 @@ internal object FarmMap {
     fun canMove(x: Float,y: Float,toX: Float,toY: Float): Boolean {
         val steps = ceil(hypot(toX-x,toY-y)/FOOT).toInt().coerceAtLeast(1)
         return (1..steps).all { i -> clear(x+(toX-x)*i/steps,y+(toY-y)*i/steps) }
+    }
+
+    /** Computes a collision-free waypoint path across the farm (through the gate & around fences). */
+    fun findPath(fromX: Float, fromY: Float, toX: Float, toY: Float): List<Position> {
+        val goal = Position(toX, toY)
+        if (!clear(toX, toY)) return listOf(goal)
+        if (canMove(fromX, fromY, toX, toY)) return listOf(goal)
+
+        val all = ArrayList<Position>(navNodes.size + 2)
+        all.add(Position(fromX, fromY))
+        all.addAll(navNodes)
+        all.add(goal)
+        val n = all.size
+        val dist = FloatArray(n) { Float.POSITIVE_INFINITY }
+        val prev = IntArray(n) { -1 }
+        val used = BooleanArray(n)
+        dist[0] = 0f
+
+        repeat(n) {
+            var u = -1
+            var best = Float.POSITIVE_INFINITY
+            for (i in 0 until n) {
+                if (!used[i] && dist[i] < best) {
+                    best = dist[i]
+                    u = i
+                }
+            }
+            if (u < 0 || u == n - 1) return@repeat
+            used[u] = true
+            val pu = all[u]
+            for (v in 1 until n) {
+                if (used[v]) continue
+                val pv = all[v]
+                if (!canMove(pu.x, pu.y, pv.x, pv.y)) continue
+                val w = hypot(pv.x - pu.x, pv.y - pu.y)
+                if (dist[u] + w < dist[v]) {
+                    dist[v] = dist[u] + w
+                    prev[v] = u
+                }
+            }
+        }
+
+        if (prev[n - 1] < 0) return listOf(goal)
+        val out = ArrayList<Position>()
+        var cur = n - 1
+        while (cur > 0) {
+            out.add(all[cur])
+            cur = prev[cur]
+        }
+        out.reverse()
+        return out
     }
 }

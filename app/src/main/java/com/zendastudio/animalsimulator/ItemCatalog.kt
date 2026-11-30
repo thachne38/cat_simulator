@@ -10,10 +10,18 @@ import android.util.AttributeSet
 import android.view.View
 import kotlin.math.min
 
-enum class RoomType(val id: String, val icon: String) {
-    LIVING_ROOM("living_room", "🏠"),
-    BED_ROOM("bed_room", "🛏️"),
-    BATH_ROOM("bath_room", "🛁");
+enum class RoomType(
+    val id: String,
+    val icon: String,
+    val title: String,
+    val unlockGoldCost: Int = 0,
+    val unlockChapterHint: Int = 0
+) {
+    LIVING_ROOM("living_room", "🏠", "Phòng Khách", 0, 0),
+    BED_ROOM("bed_room", "🛏️", "Phòng Ngủ", 0, 0),
+    BATH_ROOM("bath_room", "🛁", "Phòng Tắm", 0, 0),
+    DINING_ROOM("dining_room", "🍽️", "Phòng Ăn", 260, 1),
+    SUN_ROOM("sun_room", "🌿", "Phòng Sân Nắng", 480, 3);
 
     companion object {
         fun fromId(id: String): RoomType = entries.find { it.id == id } ?: LIVING_ROOM
@@ -106,7 +114,15 @@ enum class GameItemType(
     FLOOR_LAMP("floor_lamp", ShopCategory.HOUSEHOLD, 130, "💡", null),
     BATHTUB("bathtub", ShopCategory.HOUSEHOLD, 240, "🛁", CatState.BATH_TUB, autoAlignWall = true),
     WATER_FAUCET("water_faucet", ShopCategory.HOUSEHOLD, 120, "🚿", CatState.BATH_RINSE),
-    SOAP_BAR("soap_bar", ShopCategory.HOUSEHOLD, 40, "🧼", CatState.BATH_SOAP);
+    SOAP_BAR("soap_bar", ShopCategory.HOUSEHOLD, 40, "🧼", CatState.BATH_SOAP),
+
+    // 5. Nội thất mới cho Phòng Ăn & Sân Nắng
+    FRIDGE_CREAM("fridge_cream", ShopCategory.HOUSEHOLD, 260, "🧊", null, autoAlignWall = true),
+    KITCHEN_COUNTER("kitchen_counter", ShopCategory.HOUSEHOLD, 280, "🍳", null, autoAlignWall = true),
+    TREAT_PLATTER("treat_platter", ShopCategory.CAT_TOYS, 110, "🍰", CatState.RELAXING),
+    FISH_AQUARIUM("fish_aquarium", ShopCategory.ELECTRONICS, 310, "🐠", CatState.PLAYING, autoAlignWall = true),
+    CAT_WHEEL("cat_wheel", ShopCategory.CAT_TOYS, 240, "🎡", CatState.PLAYING, autoAlignWall = true),
+    SUN_LOUNGER("sun_lounger", ShopCategory.HOUSEHOLD, 195, "🏖️", CatState.SLEEPING, autoAlignWall = true);
 
     companion object {
         fun fromId(id: String): GameItemType? = entries.find { it.id == id }
@@ -320,6 +336,33 @@ object ItemRenderer {
                 box(-2,-2,19,4,4,6,walnut); box(-25,-3,25,50,5,30,0xff364250.toInt())
                 box(-23,2,27,46,1,26,blue)
             }
+            GameItemType.FRIDGE_CREAM -> {
+                box(-18,-15,0,36,30,68,linen)
+                box(-17,15,4,34,2,34,0xfffff3dd.toInt())
+                box(-17,15,40,34,2,25,0xfffff3dd.toInt())
+                box(11,17,16,3,2,14,oak)
+                box(11,17,44,3,2,12,oak)
+            }
+            GameItemType.KITCHEN_COUNTER -> {
+                box(-34,-14,0,68,28,30,oak)
+                box(-35,-15,30,70,30,4,linen)
+                box(-24,-8,34,22,16,2,0xff90a4ae.toInt())
+                box(6,-8,34,20,16,2,0xff37474f.toInt())
+                box(-14,-10,36,3,3,9,0xffcfd8dc.toInt())
+            }
+            GameItemType.FISH_AQUARIUM -> {
+                box(-28,-13,0,56,26,22,walnut)
+                box(-26,-11,22,52,22,26,0xff4fc3f7.toInt())
+                box(-27,-12,48,54,24,4,walnut)
+                box(-10,0,30,10,4,6,0xffff8a65.toInt())
+                box(8,-3,36,8,4,5,0xffffd54f.toInt())
+            }
+            GameItemType.SUN_LOUNGER -> {
+                legs(34,15,8)
+                box(-34,-15,8,68,30,5,oak)
+                box(-32,-13,13,46,26,4,linen)
+                box(12,-13,13,20,26,14,coral)
+            }
             else -> error("Unexpected furniture: $type")
         }
     }
@@ -354,7 +397,11 @@ object ItemRenderer {
             GameItemType.COFFEE_TABLE,
             GameItemType.VANITY,
             GameItemType.RETRO_TV,
-            GameItemType.TV_CONSOLE -> drawFurniture(canvas,type,sx,sy,scale)
+            GameItemType.TV_CONSOLE,
+            GameItemType.FRIDGE_CREAM,
+            GameItemType.KITCHEN_COUNTER,
+            GameItemType.FISH_AQUARIUM,
+            GameItemType.SUN_LOUNGER -> drawFurniture(canvas,type,sx,sy,scale)
             GameItemType.COZY_RUG -> {
                 // Isometric Persian/Cozy Rug aligned parallel to the room tiles!
                 drawIsoFloorQuad(canvas, sx, sy, -54f * scale, -38f * scale, 54f * scale, 38f * scale, Color.parseColor("#E57373"), true)
@@ -875,6 +922,40 @@ object ItemRenderer {
                 tempRect.set(sx + dw * 0.5f, sy - dh * 1.35f, sx + dw * 0.85f, sy - dh * 0.8f)
                 canvas.drawRoundRect(tempRect, 4f * scale, 4f * scale, fillPaint)
                 canvas.drawRoundRect(tempRect, 4f * scale, 4f * scale, strokePaint)
+            }
+
+            GameItemType.TREAT_PLATTER -> {
+                val pw = 36f * scale
+                val ph = 18f * scale
+                canvas.drawOval(sx - pw * 1.05f, sy - ph * 0.5f, sx + pw * 1.05f, sy + ph * 0.7f, shadowPaint)
+                fillPaint.color = Color.parseColor("#FFF8E1")
+                canvas.drawOval(sx - pw, sy - ph * 1.1f, sx + pw, sy + ph * 0.5f, fillPaint)
+                canvas.drawOval(sx - pw, sy - ph * 1.1f, sx + pw, sy + ph * 0.5f, strokePaint)
+                fillPaint.color = Color.parseColor("#F48FB1")
+                canvas.drawCircle(sx - 11f * scale, sy - ph * 0.55f, 8f * scale, fillPaint)
+                canvas.drawCircle(sx - 11f * scale, sy - ph * 0.55f, 8f * scale, strokePaint)
+                fillPaint.color = Color.parseColor("#FFB74D")
+                canvas.drawCircle(sx + 10f * scale, sy - ph * 0.5f, 8.5f * scale, fillPaint)
+                canvas.drawCircle(sx + 10f * scale, sy - ph * 0.5f, 8.5f * scale, strokePaint)
+                fillPaint.color = Color.parseColor("#E53935")
+                canvas.drawCircle(sx - 11f * scale, sy - ph * 0.95f, 3.2f * scale, fillPaint)
+            }
+
+            GameItemType.CAT_WHEEL -> {
+                val r = 38f * scale
+                canvas.drawOval(sx - r * 0.95f, sy - 10f * scale, sx + r * 0.95f, sy + 12f * scale, shadowPaint)
+                fillPaint.color = Color.parseColor("#8D6E63")
+                tempRect.set(sx - r * 0.75f, sy - 10f * scale, sx + r * 0.75f, sy + 6f * scale)
+                canvas.drawRoundRect(tempRect, 6f * scale, 6f * scale, fillPaint)
+                canvas.drawRoundRect(tempRect, 6f * scale, 6f * scale, strokePaint)
+                fillPaint.color = Color.parseColor("#FFE0B2")
+                canvas.drawCircle(sx, sy - r * 1.05f, r, fillPaint)
+                canvas.drawCircle(sx, sy - r * 1.05f, r, strokePaint)
+                fillPaint.color = Color.parseColor("#4DB6AC")
+                canvas.drawCircle(sx, sy - r * 1.05f, r * 0.74f, fillPaint)
+                canvas.drawCircle(sx, sy - r * 1.05f, r * 0.74f, strokePaint)
+                fillPaint.color = Color.parseColor("#FFF8E1")
+                canvas.drawCircle(sx, sy - r * 1.05f, r * 0.52f, fillPaint)
             }
         }
 

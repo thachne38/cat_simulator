@@ -51,4 +51,29 @@ class FarmMapTest {
         assertFalse(FarmMap.clear(95f,680f))
         assertFalse(FarmMap.canMove(1160f,745f,1160f,680f))
     }
+
+    @Test fun pathfinderConnectsGardenToKitchenOrderBoardPondAndWell() {
+        val landmarks = listOf(
+            FarmMap.KITCHEN_X to FarmMap.KITCHEN_Y,
+            FarmMap.ORDER_X to FarmMap.ORDER_Y,
+            FarmMap.POND_X to FarmMap.POND_Y,
+            FarmMap.WELL_X to FarmMap.WELL_Y
+        )
+        for ((gx, gy) in landmarks) {
+            assertTrue("Landmark ($gx, $gy) must be clear", FarmMap.clear(gx, gy))
+            val path = FarmMap.findPath(1030f, 716f, gx, gy)
+            assertTrue("Path to ($gx, $gy) must not be empty", path.isNotEmpty())
+            var curX = 1030f
+            var curY = 716f
+            for (step in path) {
+                assertTrue(
+                    "Segment ($curX,$curY)->(${step.x},${step.y}) must be walkable",
+                    FarmMap.canMove(curX, curY, step.x, step.y)
+                )
+                curX = step.x
+                curY = step.y
+            }
+            assertTrue(kotlin.math.hypot(curX - gx, curY - gy) < 0.01f)
+        }
+    }
 }

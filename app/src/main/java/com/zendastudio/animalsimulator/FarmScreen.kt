@@ -1,19 +1,29 @@
 package com.zendastudio.animalsimulator
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.*
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
 import android.os.SystemClock
 import android.view.*
 import android.widget.*
-import android.graphics.drawable.GradientDrawable
-import android.graphics.drawable.StateListDrawable
-import android.content.res.ColorStateList
-import android.graphics.drawable.RippleDrawable
 import kotlin.math.*
 
-class FarmScreen(context: Context, private val avatarRes: Int, private val state: FarmState, private val gold: () -> Int,
-    private val onPlant: (Int, FarmCrop) -> Boolean, private val onChanged: () -> Unit,
-    private val onExit: () -> Unit) : FrameLayout(context) {
+class FarmScreen(
+    context: Context,
+    private val avatarRes: Int,
+    private val state: FarmState,
+    private val gold: () -> Int,
+    private val placedItemsProvider: () -> List<PlacedItem>,
+    private val onPlant: (Int, FarmCrop) -> Boolean,
+    private val onRewardGold: (Int) -> Unit,
+    private val onClaimChapterReward: (ChapterRewardClaim) -> Unit,
+    private val onChanged: () -> Unit,
+    private val onExit: () -> Unit
+) : FrameLayout(context) {
+
     private lateinit var scene: Field
     private lateinit var hint: TextView
     private lateinit var action: Button
@@ -26,20 +36,26 @@ class FarmScreen(context: Context, private val avatarRes: Int, private val state
     private var stickY = 0f
 
     init {
+        state.ensureOrdersFilled()
         scene = Field(context)
         addView(scene)
         hint = TextView(context).apply {
             setTextColor(Color.WHITE)
-            setBackgroundColor(0xdb50351f.toInt()); gravity = Gravity.CENTER
-            setPadding(16,4,16,4); textSize = 13f
+            setBackgroundColor(0xdb50351f.toInt())
+            gravity = Gravity.CENTER
+            setPadding(20, 6, 20, 6)
+            textSize = 13f
             visibility = View.GONE
         }
-        addView(hint, FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+        addView(hint, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = (context.resources.displayMetrics.density * 4).toInt()
+        })
         stick.contentDescription = "Điều khiển nhân vật 360 độ"
         stick.listener = object : Joystick360View.OnJoystickMoveListener {
             override fun onMove(dx: Float, dy: Float, strength: Float, angleDegrees: Float) {
                 stickX = if (panel == null) dx else 0f
                 stickY = if (panel == null) dy else 0f
+                scene.waypoints.clear()
                 scene.tx = scene.farmerX
                 scene.ty = scene.farmerY
                 scene.invalidate()
@@ -47,10 +63,10 @@ class FarmScreen(context: Context, private val avatarRes: Int, private val state
         }
         addView(stick)
         action = button("") { scene.interact() }
-        addView(action, FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = (context.resources.displayMetrics.density*27).toInt()
+        addView(action, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
+            bottomMargin = (context.resources.displayMetrics.density * 30).toInt()
         })
-        notice("Chạm vào luống để đưa nhân vật đến đó.")
+        notice("Chạm luống đất, Giếng nước 🪣, Ao cá 🎣 hoặc Bảng đơn 📋 để di chuyển!")
         scene.updateAction()
     }
 
@@ -58,7 +74,8 @@ class FarmScreen(context: Context, private val avatarRes: Int, private val state
         val h = MeasureSpec.getSize(heightMeasureSpec)
         val side = minOf(dp(134), (h * .32f).toInt())
         (stick.layoutParams as LayoutParams).apply {
-            width = side; height = side
+            width = side
+            height = side
             gravity = Gravity.BOTTOM or Gravity.LEFT
             bottomMargin = (h * .18f).toInt()
         }
@@ -69,7 +86,7 @@ class FarmScreen(context: Context, private val avatarRes: Int, private val state
         hint.text = message
         hint.visibility = View.VISIBLE
         hint.removeCallbacks(clearHint)
-        hint.postDelayed(clearHint, 3500)
+        hint.postDelayed(clearHint, 3800)
     }
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
@@ -92,13 +109,16 @@ class FarmScreen(context: Context, private val avatarRes: Int, private val state
                 addState(intArrayOf(), surface(tint))
             }
             background = RippleDrawable(ColorStateList.valueOf(0x335c4630), colors, null)
-            setPadding(dp(10),dp(4),dp(10),dp(4))
+            setPadding(dp(12), dp(5), dp(12), dp(5))
             setOnClickListener { click() }
         }
 
-    private fun line(value: String) = TextView(context).apply {
-        text = value; textSize = 16f; setTextColor(0xff55341e.toInt())
-        setPadding(dp(4),dp(5),dp(4),dp(5))
+    private fun line(value: String, sizeSp: Float = 15f, bold: Boolean = false) = TextView(context).apply {
+        text = value
+        textSize = sizeSp
+        if (bold) setTypeface(null, Typeface.BOLD)
+        setTextColor(0xff55341e.toInt())
+        setPadding(dp(4), dp(4), dp(4), dp(4))
     }
 
     fun back() {
@@ -116,142 +136,273 @@ class FarmScreen(context: Context, private val avatarRes: Int, private val state
         parentPanel = null
     }
 
-    private fun sheet(title: String, parent: (() -> Unit)? = null): LinearLayout {
+    private fun sheet(title: String, wide: Boolean = false, parent: (() -> Unit)? = null): LinearLayout {
         closePanel()
         parentPanel = parent
-        stickX = 0f; stickY = 0f
-        scene.tx = scene.farmerX; scene.ty = scene.farmerY
+        stickX = 0f
+        stickY = 0f
+        scene.waypoints.clear()
+        scene.tx = scene.farmerX
+        scene.ty = scene.farmerY
         val shade = FrameLayout(context).apply {
             setBackgroundColor(0x77503927)
             setOnClickListener { closePanel() }
         }
         val card = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; isClickable = true
-            setPadding(dp(14),dp(10),dp(14),dp(14))
+            orientation = LinearLayout.VERTICAL
+            isClickable = true
+            setPadding(dp(14), dp(10), dp(14), dp(14))
             background = surface(0xffffefcf.toInt())
         }
         val heading = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(line(title).apply { textSize = 20f; setTypeface(null,Typeface.BOLD) },
-            LinearLayout.LayoutParams(0,-2,1f))
-        heading.addView(button(if (parent == null) "✕" else "❮",0xfff5c98c.toInt()) { back() }.apply {
+        heading.addView(
+            line(title, 19f, bold = true),
+            LinearLayout.LayoutParams(0, -2, 1f)
+        )
+        heading.addView(button(if (parent == null) "✕" else "❮", 0xfff5c98c.toInt()) { back() }.apply {
             contentDescription = if (parent == null) "Đóng" else "Quay lại"
         })
         card.addView(heading)
         val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        card.addView(ScrollView(context).apply { addView(rows) })
-        shade.addView(card, LayoutParams(minOf(width-dp(20),dp(420)),-2,Gravity.CENTER))
+        val maxW = if (wide) dp(520) else dp(440)
+        card.addView(ScrollView(context).apply { addView(rows) }, LinearLayout.LayoutParams(-1, -2))
+        shade.addView(card, LayoutParams(minOf(width - dp(24), maxW), -2, Gravity.CENTER))
         panel = shade
-        addView(shade,LayoutParams(-1,-1))
+        addView(shade, LayoutParams(-1, -1))
         return rows
     }
 
-    private data class Tile(val icon: String, val name: String, val open: () -> Unit)
+    private data class Tile(val label: String, val name: String, val tint: Int = 0xffffdc9a.toInt(), val open: () -> Unit)
 
     private fun grid(rows: LinearLayout, tiles: List<Tile>) {
         tiles.chunked(3).forEach { group ->
             val row = LinearLayout(context)
             group.forEach { tile ->
-                val cell = button(tile.icon,0xffffdc9a.toInt(),tile.open).apply {
-                    textSize = 30f
+                val cell = button(tile.label, tile.tint, tile.open).apply {
+                    textSize = 18f
                     contentDescription = tile.name
                 }
-                row.addView(cell,LinearLayout.LayoutParams(0,dp(68),1f).apply { setMargins(dp(3),dp(4),dp(3),dp(4)) })
+                row.addView(cell, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                    setMargins(dp(3), dp(4), dp(3), dp(4))
+                })
             }
-            repeat(3-group.size) { row.addView(Space(context),LinearLayout.LayoutParams(0,1,1f)) }
+            repeat(3 - group.size) { row.addView(Space(context), LinearLayout.LayoutParams(0, 1, 1f)) }
             rows.addView(row)
         }
     }
 
     private fun seeds(index: Int? = null) {
-        grid(sheet(if (index == null) "Hạt giống" else "Gieo hạt"), FarmCrop.entries.map { crop ->
-            Tile(crop.icon,crop.title) {
-                val rows = sheet("${crop.icon} ${crop.title}") { seeds(index) }
-                rows.addView(line("${crop.seedPrice} vàng  •  ${crop.growSeconds / 60} phút"))
-                rows.addView(button(if (index == null) "Chọn hạt" else "Gieo hạt") {
-                    closePanel()
-                    if (index == null) {
-                        scene.queuedSeed = crop
-                        notice("Đã chọn ${crop.title}. Đến luống đã cuốc để gieo.")
-                    } else {
-                        notice(if (onPlant(index,crop)) "Đã gieo ${crop.title}." else "Không thể gieo hạt.")
-                        scene.updateAction()
-                    }
-                }.apply { isEnabled = gold() >= crop.seedPrice })
+        val rows = sheet(if (index == null) "🌱 Hạt giống (Cấp ${state.level})" else "🌱 Chọn hạt để gieo")
+        grid(rows, FarmCrop.entries.map { crop ->
+            val unlocked = crop.minLevel <= state.level
+            val badge = if (unlocked) "${crop.icon}\n${crop.seedPrice}🪙" else "🔒${crop.icon}\nLv.${crop.minLevel}"
+            Tile(badge, crop.title, if (unlocked) 0xffffdc9a.toInt() else 0xffe0d6c3.toInt()) {
+                val detail = sheet("${crop.icon} ${crop.title}") { seeds(index) }
+                detail.addView(line("Giá hạt: ${crop.seedPrice} vàng  •  Lớn trong: ${crop.growSeconds}s  •  +${crop.xpReward} XP"))
+                if (!unlocked) {
+                    detail.addView(line("🔒 Mở khóa khi đạt Cấp độ Gắn kết Lv.${crop.minLevel} (Hiện tại: Lv.${state.level})", bold = true))
+                } else {
+                    detail.addView(button(if (index == null) "Chọn hạt giống này" else "Gieo ngay") {
+                        closePanel()
+                        if (index == null) {
+                            scene.queuedSeed = crop
+                            notice("Đã chọn ${crop.title}. Đến luống đất đã cuốc để gieo!")
+                        } else {
+                            notice(if (onPlant(index, crop)) "Đã gieo ${crop.title}! Nhớ tưới nước 💧 để nhanh lớn." else "Không đủ vàng để mua hạt.")
+                            scene.updateAction()
+                        }
+                    }.apply { isEnabled = gold() >= crop.seedPrice })
+                }
             }
         })
     }
 
     private fun inventory() {
-        val crops = FarmCrop.entries.map { crop ->
-            Tile(crop.icon,crop.title) { sheet("${crop.icon} ${crop.title}",::inventory).addView(line("Trong kho: ${state.produce[crop] ?: 0}")) }
+        val rows = sheet("🎒 Kho Nông Trại", wide = true)
+        rows.addView(line("⭐ Cấp ${state.level} (${state.xp}/${state.xpForNextLevel()} XP)  •  🪣 Nước tưới: ${state.waterCharges}/${FarmState.MAX_WATER}", 14f, bold = true))
+        val cropTiles = FarmCrop.entries.map { crop ->
+            val qty = state.produce[crop] ?: 0
+            Tile("${crop.icon} x$qty", crop.title) {
+                sheet("${crop.icon} ${crop.title}", parent = ::inventory)
+                    .addView(line("Đang có trong kho: $qty\nĐã thu hoạch tổng cộng: ${state.harvestedByCrop[crop] ?: 0}"))
+            }
         }
-        val meals = FarmMeal.entries.map { meal ->
-            Tile(meal.icon,meal.title) { recipe(meal,parent = ::inventory) }
+        val fishTiles = PondFish.entries.map { f ->
+            val qty = state.fish[f] ?: 0
+            Tile("${f.icon} x$qty", f.title, 0xffcbe8f6.toInt()) {
+                sheet("${f.icon} ${f.title}", parent = ::inventory)
+                    .addView(line("Đang có trong kho: $qty\nCâu tại Cầu gỗ Ao Cá (Mở từ Lv.${f.minLevel})"))
+            }
         }
-        grid(sheet("Kho đồ"), crops + meals)
+        val mealTiles = FarmMeal.entries.map { meal ->
+            val qty = state.meals[meal] ?: 0
+            Tile("${meal.icon} x$qty", meal.title, 0xfffce0b6.toInt()) {
+                recipe(meal, parent = ::inventory)
+            }
+        }
+        rows.addView(line("🌾 Nông sản:", 14f, bold = true))
+        grid(rows, cropTiles)
+        rows.addView(line("🐟 Thủy sản câu được:", 14f, bold = true))
+        grid(rows, fishTiles)
+        rows.addView(line("🍲 Món ăn đã nấu:", 14f, bold = true))
+        grid(rows, mealTiles)
     }
 
     private fun kitchen() {
-        grid(sheet("Nhà Bếp"), FarmMeal.entries.map { meal -> Tile(meal.icon,meal.title) { recipe(meal) } })
+        val rows = sheet("🍲 Nhà Bếp Nông Trại", wide = true)
+        rows.addView(line("Chế biến nông sản & cá tươi thành bữa ngon cho mèo hoặc giao Đơn hàng Làng Mèo!", 13f))
+        grid(rows, FarmMeal.entries.map { meal ->
+            val unlocked = meal.minLevel <= state.level
+            val ready = state.canCook(meal)
+            val label = if (!unlocked) "🔒${meal.icon}\nLv.${meal.minLevel}" else "${meal.icon}\nx${state.meals[meal] ?: 0}"
+            val tint = when {
+                !unlocked -> 0xffe0d6c3.toInt()
+                ready -> 0xffbfe396.toInt()
+                else -> 0xffffdc9a.toInt()
+            }
+            Tile(label, meal.title, tint) { recipe(meal) }
+        })
     }
 
     private fun recipe(meal: FarmMeal, feedback: String? = null, parent: () -> Unit = ::kitchen) {
-        val rows = sheet("${meal.icon} ${meal.title}",parent)
-        rows.addView(line("Nguyên liệu"))
-        grid(rows,meal.ingredients.map { (crop,needed) ->
-            Tile(crop.icon,crop.title) {
-                sheet("${crop.icon} ${crop.title}") { recipe(meal,parent = parent) }
-                    .addView(line("Cần $needed  •  Đang có ${state.produce[crop] ?: 0}"))
+        val rows = sheet("${meal.icon} ${meal.title}", parent = parent)
+        val reqParts = mutableListOf<String>()
+        meal.ingredients.forEach { (crop, count) ->
+            reqParts.add("${crop.icon} ${crop.title}: ${state.produce[crop] ?: 0}/$count")
+        }
+        meal.fishIngredients.forEach { (f, count) ->
+            reqParts.add("${f.icon} ${f.title}: ${state.fish[f] ?: 0}/$count")
+        }
+        rows.addView(line("Nguyên liệu:  " + reqParts.joinToString("   •   "), 14f, bold = true))
+        rows.addView(line("Dinh dưỡng: -${meal.nutrition} đói  •  +${meal.energy} năng lượng  •  +${meal.happiness} vui vẻ", 13f))
+        if (meal.minLevel > state.level) {
+            rows.addView(line("🔒 Cần đạt Cấp độ Gắn kết Lv.${meal.minLevel} để mở công thức này.", 14f, bold = true))
+        }
+        rows.addView(line(feedback ?: "Đang có trong kho: ${state.meals[meal] ?: 0} phần"))
+        rows.addView(button("🍳 Nấu 1 phần") {
+            if (state.cook(meal)) {
+                onChanged()
+                recipe(meal, "✅ Đã nấu ${meal.title}! Đem về nhà đổ vào bát hoặc giao đơn hàng.", parent)
             }
-        })
-        rows.addView(line(meal.ingredients.entries.joinToString("     ") { (crop, count) ->
-            "${crop.icon} ${state.produce[crop] ?: 0}/$count"
-        } + "   (có/cần)"))
-        rows.addView(line(feedback ?: "Món trong kho: ${state.meals[meal] ?: 0}"))
-        rows.addView(button("Nấu 1 phần") {
-            if (state.cook(meal)) { onChanged(); recipe(meal,"Đã lưu ${meal.title} vào kho. Chạm bát ở nhà để thêm thức ăn.",parent) }
         }.apply { isEnabled = state.canCook(meal) })
+    }
 
+    private fun openOrdersBoard(feedback: String? = null) {
+        state.ensureOrdersFilled()
+        val rows = sheet("📋 Bảng Đơn Hàng Làng Mèo", wide = true)
+        rows.addView(line("Đã giao: ${state.ordersCompleted} đơn  •  🪙 ${gold()} vàng  •  ⭐ Lv.${state.level} (${state.xp}/${state.xpForNextLevel()} XP)", 13f, bold = true))
+        if (feedback != null) {
+            rows.addView(line(feedback, 14f, bold = true).apply { setTextColor(0xff2e6b27.toInt()) })
+        }
+        state.activeOrders.forEachIndexed { idx, order ->
+            val box = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = surface(if (order.canFulfill(state)) 0xffeaf7d5.toInt() else 0xfffff7e5.toInt())
+            }
+            box.addView(line("${order.npcIcon} ${order.npcName}  —  Thưởng: +${order.rewardGold} 🪙  +${order.rewardXp} XP", 14f, bold = true))
+            box.addView(line("“${order.note}”", 12.5f))
+            box.addView(line("Cần: ${order.summaryRequirements(state)}", 13.5f, bold = true))
+            val btnRow = LinearLayout(context).apply { gravity = Gravity.END }
+            btnRow.addView(button("🔄 Đổi đơn", 0xfff5d7a1.toInt()) {
+                StoryProgression.refreshOrder(state, idx)
+                onChanged()
+                openOrdersBoard("Đã làm mới đơn hàng #${idx + 1}.")
+            })
+            btnRow.addView(Space(context), LinearLayout.LayoutParams(dp(8), 1))
+            btnRow.addView(button("🚚 Giao hàng") {
+                val res = StoryProgression.deliverOrder(state, idx)
+                if (res != null) {
+                    onRewardGold(res.goldEarned)
+                    onChanged()
+                    val lvlMsg = if (res.levelsGained > 0) " 🎉 Lên Cấp ${state.level}!" else ""
+                    openOrdersBoard("✅ Giao thành công cho ${res.order.npcName}: +${res.goldEarned} 🪙, +${res.xpEarned} XP!$lvlMsg")
+                }
+            }.apply { isEnabled = order.canFulfill(state) })
+            box.addView(btnRow)
+            rows.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        }
+    }
+
+    private fun openStoryJournal(feedback: String? = null) {
+        val rows = sheet("📖 Nhật Ký Làng Mèo • Cấp ${state.level}", wide = true)
+        rows.addView(line("⭐ Kinh nghiệm: ${state.xp} / ${state.xpForNextLevel()} XP   •   📦 Đơn đã giao: ${state.ordersCompleted}", 13.5f, bold = true))
+        if (feedback != null) {
+            rows.addView(line(feedback, 14f, bold = true).apply { setTextColor(0xff2e6b27.toInt()) })
+        }
+        val placed = placedItemsProvider()
+        val chapter = StoryProgression.currentChapter(state)
+        if (chapter != null) {
+            rows.addView(line("${chapter.icon} ${chapter.title}", 17f, bold = true))
+            rows.addView(line("${chapter.narrator}: “${chapter.storyText}”", 13.5f))
+            val goals = chapter.evaluateGoals(state, placed)
+            goals.forEach { g ->
+                val mark = if (g.completed) "✅" else "⬜"
+                rows.addView(line("$mark ${g.icon} ${g.description} (${g.current}/${g.target})", 14f, bold = g.completed))
+            }
+            rows.addView(line("🎁 Phần thưởng chương: ${chapter.rewardLabel}", 13.5f, bold = true))
+            val claimable = goals.all { it.completed }
+            rows.addView(button(if (claimable) "🎉 Nhận thưởng Chương ${chapter.number}!" else "Đang thực hiện nhiệm vụ...") {
+                val claimed = StoryProgression.claimCurrentChapter(state, placed)
+                if (claimed != null) {
+                    onClaimChapterReward(claimed)
+                    openStoryJournal("🎊 Chúc mừng hoàn thành ${claimed.chapterTitle}! Nhận ${claimed.summaryText}")
+                }
+            }.apply { isEnabled = claimable })
+        } else {
+            val target = StoryProgression.nextPrestigeTarget(state)
+            val canClaim = StoryProgression.canClaimPrestigeChest(state)
+            rows.addView(line("👑 Danh hiệu: Chủ Trang Trại Huyền Thoại!", 16f, bold = true))
+            rows.addView(line("Bạn đã hoàn thành trọn vẹn 5 Chương Cốt Truyện! Hãy tiếp tục giao Đơn hàng Làng Mèo để nhận Rương Mùa Vụ định kỳ.", 13.5f))
+            rows.addView(line("📦 Tiến độ Rương Mùa Vụ tiếp theo: ${state.ordersCompleted} / $target đơn", 14f, bold = true))
+            rows.addView(button("🎁 Mở Rương Mùa Vụ (+350 🪙 +120 XP)") {
+                val claimed = StoryProgression.claimPrestigeChest(state)
+                if (claimed != null) {
+                    onClaimChapterReward(claimed)
+                    openStoryJournal("🎉 Đã nhận Rương Mùa Vụ: ${claimed.summaryText}!")
+                }
+            }.apply { isEnabled = canClaim })
+        }
+
+        val quickRow = LinearLayout(context).apply { gravity = Gravity.CENTER }
+        quickRow.addView(button("🪣 Đến Giếng", 0xffcbe8f6.toInt()) {
+            closePanel()
+            scene.navigateTo(FarmMap.WELL_X, FarmMap.WELL_Y, "Đang đi đến Giếng đá để múc nước tưới...")
+        })
+        quickRow.addView(Space(context), LinearLayout.LayoutParams(dp(6), 1))
+        quickRow.addView(button("🎣 Đến Ao Cá", 0xffcbe8f6.toInt()) {
+            closePanel()
+            scene.navigateTo(FarmMap.POND_X, FarmMap.POND_Y, "Đang đi ra cầu gỗ Ao Cá...")
+        })
+        quickRow.addView(Space(context), LinearLayout.LayoutParams(dp(6), 1))
+        quickRow.addView(button("📋 Bảng Đơn", 0xffffdc9a.toInt()) {
+            openOrdersBoard()
+        })
+        rows.addView(quickRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
 
     private inner class Field(context: Context) : View(context) {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        val fieldArt = BitmapFactory.decodeResource(resources,R.drawable.farm_landscape)
-        val uiArt = BitmapFactory.decodeResource(resources,R.drawable.farm_interface)
-        val farmer = BitmapFactory.decodeResource(resources,avatarRes,BitmapFactory.Options().apply { inSampleSize = 4 })
-        private val toolbar = BitmapFactory.decodeResource(resources,R.drawable.farm_toolbar,
-            BitmapFactory.Options().apply { inSampleSize = 2 })
-        private val toolbarCenters = intArrayOf(113,311,1274,1429,1581)
-        private val toolbarNames = listOf("Kho đồ","Cửa hàng","Trồng cây","Chế biến","Nhiệm vụ")
-        private val motion = FarmerAnimator(resources,avatarRes,farmer)
-        val beds = listOf(.36f to .46f,.235f to .545f,.466f to .535f,.345f to .635f,.584f to .62f,.463f to .727f)
+        val fieldArt = BitmapFactory.decodeResource(resources, R.drawable.farm_landscape)
+        val uiArt = BitmapFactory.decodeResource(resources, R.drawable.farm_interface)
+        val farmer = BitmapFactory.decodeResource(resources, avatarRes, BitmapFactory.Options().apply { inSampleSize = 4 })
+        private val toolbar = BitmapFactory.decodeResource(
+            resources,
+            R.drawable.farm_toolbar,
+            BitmapFactory.Options().apply { inSampleSize = 2 }
+        )
+        private val toolbarCenters = intArrayOf(113, 311, 1274, 1429, 1581)
+        private val toolbarNames = listOf("Kho đồ", "Hạt giống", "Đơn hàng", "Nhà Bếp", "Cốt truyện")
+        private val motion = FarmerAnimator(resources, avatarRes, farmer)
+        val beds = listOf(
+            .36f to .46f, .235f to .545f, .466f to .535f,
+            .345f to .635f, .584f to .62f, .463f to .727f
+        )
+
         var queuedSeed: FarmCrop? = null
         var facingRight = false
-        fun walkTo(i: Int) {
-            val point = targets()[i]
-            tx = point.first; ty = point.second
-            invalidate()
-        }
-        fun quest() = "Trồng đủ 6 luống (" + state.plots.count { it != null } + "/6)"
-        fun hudTap(u: Float,v: Float): Boolean {
-            if (v < .12f && u > .90f) { onExit(); return true }
-            if (u in .61f.. .93f && v in .10f.. .46f) { pointToKitchen(); return true }
-            when {
-                u < .23f && v in .18f.. .33f || u > .90f && v > .81f -> sheet("Nhiệm vụ vườn").addView(line(quest()))
-                u < .13f && v > .81f -> inventory()
-                u in .135f.. .24f && v > .81f -> seeds()
-                u in .715f.. .807f && v > .81f -> walkTo(state.plots.indices.firstOrNull { state.plots[it] == null } ?: 0)
-                u in .81f.. .90f && v > .81f -> pointToKitchen()
-                else -> return false
-            }
-            return true
-        }
-        private var inCheckpoint = false
-        private fun pointToKitchen() {
-            notice("Đi qua cổng và bước vào vòng tròn trước Nhà Bếp.")
-            tx = FarmMap.KITCHEN_X / FarmMap.WIDTH
-            ty = FarmMap.KITCHEN_Y / FarmMap.HEIGHT
-        }
+        val waypoints = ArrayDeque<Pair<Float, Float>>()
+
         var farmerX = 1030f / FarmMap.WIDTH
         var farmerY = 716f / FarmMap.HEIGHT
         var tx = farmerX
@@ -259,201 +410,489 @@ class FarmScreen(context: Context, private val avatarRes: Int, private val state
         var last = 0L
         var swingEnd = 0L
         var workingPlot = -1
+        var fishingUntil = 0L
         var lastLabel = ""
-        fun targets() = beds
-        fun distance(a: Float,b: Float) = hypot((a-farmerX)*width,(b-farmerY)*height)
-        fun nearest(): Int {
-            val points = targets()
-            val i = points.indices.minByOrNull { distance(points[it].first,points[it].second) } ?: return -1
-            return if (distance(points[i].first,points[i].second) < min(width,height)*.12f) i else -1
-        }
-        fun updateAction() {
-            val i = nearest()
-            val label = when {
-                workingPlot >= 0 -> "Đang cuốc đất…"
-                i < 0 -> "Đi đến gần để tương tác"
-                state.plots[i] != null -> {
-                    val sec = state.plots[i]!!.remainingSeconds(System.currentTimeMillis())
-                    if (sec == 0L) "Thu hoạch" else "Cây đang lớn • ${sec}s"
-                }
-                i in state.tilled -> "Gieo hạt"
-                else -> "Cuốc đất"
+        private var inKitchenCheckpoint = false
+        private var inOrderCheckpoint = false
+
+        fun navigateTo(mapX: Float, mapY: Float, message: String? = null) {
+            waypoints.clear()
+            val path = FarmMap.findPath(farmerX * FarmMap.WIDTH, farmerY * FarmMap.HEIGHT, mapX, mapY)
+            for (pt in path) {
+                waypoints.addLast((pt.x / FarmMap.WIDTH) to (pt.y / FarmMap.HEIGHT))
             }
-            if (lastLabel != label) {
-                action.visibility = if (i >= 0) View.VISIBLE else View.GONE
+            advanceWaypointIfNeeded()
+            if (message != null) notice(message)
+            invalidate()
+        }
+
+        private fun advanceWaypointIfNeeded() {
+            while (waypoints.isNotEmpty()) {
+                val next = waypoints.first()
+                if (distance(next.first, next.second) <= maxOf(6f, min(width, height) * 0.015f) && waypoints.size > 1) {
+                    waypoints.removeFirst()
+                } else {
+                    tx = next.first
+                    ty = next.second
+                    return
+                }
+            }
+        }
+
+        fun walkToPlot(i: Int) {
+            val point = beds[i]
+            navigateTo(point.first * FarmMap.WIDTH, point.second * FarmMap.HEIGHT)
+        }
+
+        fun hudTap(u: Float, v: Float): Boolean {
+            if (v < .12f && u > .89f) {
+                onExit()
+                return true
+            }
+            // Tap on Quest Wooden Board top-left or rightmost toolbar icon -> Story Journal
+            if ((u < .24f && v in .17f.. .34f) || (u > .90f && v > .81f)) {
+                openStoryJournal()
+                return true
+            }
+            // Bottom toolbar buttons
+            when {
+                u < .13f && v > .81f -> { inventory(); return true }
+                u in .135f.. .24f && v > .81f -> { seeds(); return true }
+                u in .715f.. .807f && v > .81f -> { openOrdersBoard(); return true }
+                u in .81f.. .90f && v > .81f -> {
+                    if (nearLandmark(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, 1.8f)) kitchen()
+                    else navigateTo(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, "Đang đi qua cổng tới Nhà Bếp...")
+                    return true
+                }
+            }
+            // Direct tap on landmarks on the map
+            if (u in .75f.. .84f && v in .46f.. .60f) {
+                if (nearLandmark(FarmMap.ORDER_X, FarmMap.ORDER_Y, 1.8f)) openOrdersBoard()
+                else navigateTo(FarmMap.ORDER_X, FarmMap.ORDER_Y, "Đang đến Bảng Đơn Hàng Làng Mèo...")
+                return true
+            }
+            if (u in .61f.. .82f && v in .12f.. .48f) {
+                if (nearLandmark(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, 1.8f)) kitchen()
+                else navigateTo(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, "Đang đi đến Nhà Bếp...")
+                return true
+            }
+            if (u in .43f.. .61f && v in .14f.. .34f) {
+                navigateTo(FarmMap.POND_X, FarmMap.POND_Y, "Đang ra bờ Ao Cá 🎣...")
+                return true
+            }
+            if (u in .24f.. .38f && v in .20f.. .38f) {
+                navigateTo(FarmMap.WELL_X, FarmMap.WELL_Y, "Đang đến Giếng đá múc nước 🪣...")
+                return true
+            }
+            return false
+        }
+
+        fun distance(a: Float, b: Float) = hypot((a - farmerX) * width, (b - farmerY) * height)
+
+        private fun nearLandmark(mx: Float, my: Float, mult: Float = 1.45f): Boolean {
+            val r = FarmMap.RADIUS * mult * min(width / FarmMap.WIDTH, height / FarmMap.HEIGHT)
+            return distance(mx / FarmMap.WIDTH, my / FarmMap.HEIGHT) <= r
+        }
+
+        fun nearestPlot(): Int {
+            val i = beds.indices.minByOrNull { distance(beds[it].first, beds[it].second) } ?: return -1
+            return if (distance(beds[i].first, beds[i].second) < min(width, height) * .115f) i else -1
+        }
+
+        fun updateAction() {
+            val i = nearestPlot()
+            val nearWell = nearLandmark(FarmMap.WELL_X, FarmMap.WELL_Y)
+            val nearPond = nearLandmark(FarmMap.POND_X, FarmMap.POND_Y)
+            val nearOrders = nearLandmark(FarmMap.ORDER_X, FarmMap.ORDER_Y)
+            val nearKitchen = nearLandmark(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y)
+
+            var visible = true
+            var enabled = true
+            val nowMs = System.currentTimeMillis()
+            val label = when {
+                workingPlot >= 0 -> {
+                    enabled = false
+                    "⛏️ Đang cuốc đất…"
+                }
+                fishingUntil > 0L -> {
+                    enabled = false
+                    "🎣 Đang chờ cá cắn câu…"
+                }
+                nearWell -> {
+                    enabled = state.waterCharges < FarmState.MAX_WATER
+                    if (enabled) "🪣 Múc nước giếng (${state.waterCharges}/${FarmState.MAX_WATER})"
+                    else "🪣 Bình tưới đã đầy (${FarmState.MAX_WATER}/${FarmState.MAX_WATER})"
+                }
+                nearPond -> "🎣 Thả câu bắt cá"
+                nearOrders -> "📋 Xem Đơn Hàng Làng Mèo"
+                nearKitchen -> "🍲 Vào Nhà Bếp nấu ăn"
+                i >= 0 -> {
+                    val plot = state.plots[i]
+                    when {
+                        plot != null -> {
+                            val sec = plot.remainingSeconds(nowMs)
+                            when {
+                                sec == 0L -> "🌾 Thu hoạch ${plot.crop.title}"
+                                !plot.watered && state.waterCharges > 0 ->
+                                    "💧 Tưới nước (${sec}s • còn ${state.waterCharges}🪣)"
+                                !plot.watered -> {
+                                    enabled = false
+                                    "🌱 Còn ${sec}s (Ra Giếng 🪣 lấy nước tưới)"
+                                }
+                                else -> {
+                                    enabled = false
+                                    "🌿 Đã tưới • còn ${sec}s"
+                                }
+                            }
+                        }
+                        i in state.tilled -> "🌱 Gieo hạt"
+                        else -> "⛏️ Cuốc đất"
+                    }
+                }
+                else -> {
+                    visible = false
+                    ""
+                }
+            }
+            if (lastLabel != label || (action.visibility == View.VISIBLE) != visible || action.isEnabled != enabled) {
+                action.visibility = if (visible) View.VISIBLE else View.GONE
                 action.text = label
-                action.isEnabled = i >= 0 && workingPlot < 0 && !label.startsWith("Cây đang")
+                action.isEnabled = enabled
                 lastLabel = label
             }
         }
+
         fun interact() {
-            val i = nearest()
-            if (i < 0 || workingPlot >= 0) return
-            tx=farmerX; ty=farmerY
+            if (workingPlot >= 0 || fishingUntil > 0L) return
+            waypoints.clear()
+            tx = farmerX
+            ty = farmerY
+
+            if (nearLandmark(FarmMap.WELL_X, FarmMap.WELL_Y)) {
+                if (state.refillWater()) {
+                    onChanged()
+                    notice("🪣 Đã múc đầy ${FarmState.MAX_WATER} gàu nước mát! Hãy quay lại tưới cây.")
+                }
+                updateAction()
+                invalidate()
+                return
+            }
+            if (nearLandmark(FarmMap.POND_X, FarmMap.POND_Y)) {
+                fishingUntil = SystemClock.uptimeMillis() + 900L
+                updateAction()
+                invalidate()
+                return
+            }
+            if (nearLandmark(FarmMap.ORDER_X, FarmMap.ORDER_Y)) {
+                openOrdersBoard()
+                return
+            }
+            if (nearLandmark(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y)) {
+                kitchen()
+                return
+            }
+
+            val i = nearestPlot()
+            if (i < 0) return
+            val nowMs = System.currentTimeMillis()
+            val plot = state.plots[i]
             when {
-                state.plots[i] != null -> state.harvest(i,System.currentTimeMillis())?.let {
-                    onChanged(); notice("Thu được ${FarmState.HARVEST_YIELD} ${it.title}.")
+                plot != null -> {
+                    if (plot.remainingSeconds(nowMs) == 0L) {
+                        state.harvest(i, nowMs)?.let { crop ->
+                            onChanged()
+                            notice("🌾 Thu được ${FarmState.HARVEST_YIELD} ${crop.title} (+${crop.xpReward} XP)!")
+                        }
+                    } else if (!plot.watered && state.waterCharges > 0) {
+                        if (state.waterPlot(i, nowMs)) {
+                            onChanged()
+                            val newSec = state.plots[i]?.remainingSeconds(nowMs) ?: 0L
+                            notice("💧 Đã tưới mát! Cây lớn nhanh hơn, chỉ còn ${newSec}s (+6 XP).")
+                        }
+                    }
                 }
                 i in state.tilled -> {
                     val seed = queuedSeed
-                    if (seed == null) seeds(i) else {
-                        notice(if (onPlant(i,seed)) "Đã gieo ${seed.title}." else "Không đủ vàng.")
+                    if (seed == null) {
+                        seeds(i)
+                    } else {
+                        notice(if (onPlant(i, seed)) "🌱 Đã gieo ${seed.title}!" else "Không đủ vàng.")
                         queuedSeed = null
                     }
                 }
-                else -> { workingPlot=i; swingEnd=SystemClock.uptimeMillis()+650 }
+                else -> {
+                    workingPlot = i
+                    swingEnd = SystemClock.uptimeMillis() + 650
+                }
             }
-            updateAction(); invalidate()
+            updateAction()
+            invalidate()
         }
+
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            if (e.action == MotionEvent.ACTION_UP && workingPlot < 0) {
+            if (e.action == MotionEvent.ACTION_UP && workingPlot < 0 && fishingUntil == 0L) {
                 performClick()
-                if (hudTap(e.x/width,e.y/height)) return true
-                tx=(e.x/width).coerceIn(.06f,.94f); ty=(e.y/height).coerceIn(.28f,.94f)
-                invalidate()
+                val u = e.x / width
+                val v = e.y / height
+                if (hudTap(u, v)) return true
+                val targetU = u.coerceIn(.06f, .94f)
+                val targetV = v.coerceIn(.28f, .94f)
+                navigateTo(targetU * FarmMap.WIDTH, targetV * FarmMap.HEIGHT)
             }
             return true
         }
-        override fun performClick(): Boolean { super.performClick(); return true }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
+
+        private fun drawLandmarkRing(c: Canvas, mapX: Float, mapY: Float, iconStr: String, fillColor: Int) {
+            val rx = mapX * width / FarmMap.WIDTH
+            val ry = mapY * height / FarmMap.HEIGHT
+            val r = FarmMap.RADIUS * min(width / FarmMap.WIDTH, height / FarmMap.HEIGHT)
+            paint.style = Paint.Style.FILL
+            paint.color = fillColor
+            c.drawCircle(rx, ry, r, paint)
+            paint.style = Paint.Style.STROKE
+            paint.color = 0xffffedab.toInt()
+            paint.strokeWidth = r * .12f
+            c.drawCircle(rx, ry, r, paint)
+            paint.style = Paint.Style.FILL
+            paint.color = Color.WHITE
+            paint.textAlign = Paint.Align.CENTER
+            paint.textSize = r * 1.15f
+            c.drawText(iconStr, rx, ry + r * .42f, paint)
+        }
 
         private fun drawHud(c: Canvas) {
             c.save()
-            c.scale(width/1672f,height/941f)
-            fun art(l:Int,t:Int,r:Int,b:Int) {
-                paint.color=Color.WHITE
-                c.drawBitmap(uiArt,Rect(l*uiArt.width/1672,t*uiArt.height/941,r*uiArt.width/1672,b*uiArt.height/941),
-                    RectF(l.toFloat(),t.toFloat(),r.toFloat(),b.toFloat()),paint)
+            c.scale(width / 1672f, height / 941f)
+            fun art(l: Int, t: Int, r: Int, b: Int) {
+                paint.color = Color.WHITE
+                c.drawBitmap(
+                    uiArt,
+                    Rect(l * uiArt.width / 1672, t * uiArt.height / 941, r * uiArt.width / 1672, b * uiArt.height / 941),
+                    RectF(l.toFloat(), t.toFloat(), r.toFloat(), b.toFloat()),
+                    paint
+                )
             }
-            fun pill(l:Float,t:Float,r:Float,b:Float,color:Int) {
-                paint.color=color; c.drawRoundRect(RectF(l,t,r,b),20f,20f,paint)
+            fun pill(l: Float, t: Float, r: Float, b: Float, color: Int) {
+                paint.color = color
+                c.drawRoundRect(RectF(l, t, r, b), 20f, 20f, paint)
             }
-            fun caption(value:String,x:Float,y:Float,size:Float,color:Int) {
-                paint.color=color; paint.typeface=Typeface.DEFAULT_BOLD; paint.textAlign=Paint.Align.LEFT
-                paint.textSize=size; c.drawText(value,x,y,paint)
+            fun caption(value: String, x: Float, y: Float, size: Float, color: Int) {
+                paint.color = color
+                paint.typeface = Typeface.DEFAULT_BOLD
+                paint.textAlign = Paint.Align.LEFT
+                paint.textSize = size
+                c.drawText(value, x, y, paint)
             }
-            val ink=0xff55341e.toInt()
-            val cream=0xffffedca.toInt()
-            pill(50f,29f,442f,116f,ink); pill(52f,26f,439f,111f,cream)
-            pill(31f,19f,162f,148f,cream)
+
+            val ink = 0xff55341e.toInt()
+            val cream = 0xffffedca.toInt()
+            pill(50f, 29f, 462f, 116f, ink)
+            pill(52f, 26f, 459f, 111f, cream)
+            pill(31f, 19f, 162f, 148f, cream)
             paint.color = Color.WHITE
-            c.drawBitmap(farmer,Rect(0,0,farmer.width,farmer.height/2),RectF(43f,21f,152f,145f),paint)
-            caption("Nông trại",185f,70f,36f,ink)
-            caption("Vườn của bạn",185f,99f,24f,ink)
-            pill(496f,31f,735f,81f,0xe24e3828.toInt()); art(477,21,540,86)
-            caption(gold().toString(),565f,69f,37f,Color.WHITE)
-            pill(1508f,25f,1650f,95f,ink); pill(1510f,23f,1648f,89f,cream)
-            caption("Về nhà",1524f,67f,31f,ink)
-            run {
-                art(27,174,374,315)
-                pill(100f,234f,319f,300f,cream)
-                caption("Trồng đủ 6 luống",102f,260f,23f,ink)
-                caption("(${state.plots.count { it != null }} / 6)",103f,291f,23f,ink)
-                toolbarCenters.forEachIndexed { i, center ->
-                    val src = Rect(toolbar.width*i/5, toolbar.height*198/724,
-                        toolbar.width*(i+1)/5, toolbar.height*515/724)
-                    val dst = RectF(center-80f,770f,center+80f,887f)
-                    paint.color = Color.WHITE
-                    c.drawBitmap(toolbar,src,dst,paint)
-                    paint.textAlign = Paint.Align.CENTER
-                    paint.typeface = Typeface.DEFAULT_BOLD
-                    paint.textSize = 28f
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = 5f
-                    paint.strokeJoin = Paint.Join.ROUND
-                    paint.color = ink
-                    c.drawText(toolbarNames[i],center.toFloat(),910f,paint)
-                    paint.style = Paint.Style.FILL
-                    paint.color = cream
-                    c.drawText(toolbarNames[i],center.toFloat(),910f,paint)
-                }
+            c.drawBitmap(farmer, Rect(0, 0, farmer.width, farmer.height / 2), RectF(43f, 21f, 152f, 145f), paint)
+            caption("⭐ Cấp ${state.level}", 180f, 68f, 33f, ink)
+            caption("🪣 ${state.waterCharges}/${FarmState.MAX_WATER}  •  ${state.xp}/${state.xpForNextLevel()} XP", 180f, 99f, 22f, ink)
+
+            pill(496f, 31f, 755f, 81f, 0xe24e3828.toInt())
+            art(477, 21, 540, 86)
+            caption(gold().toString(), 565f, 69f, 37f, Color.WHITE)
+
+            pill(1498f, 25f, 1652f, 95f, ink)
+            pill(1500f, 23f, 1650f, 89f, cream)
+            caption("🏠 Về nhà", 1514f, 67f, 29f, ink)
+
+            // Story Chapter Wooden Sign
+            art(27, 174, 392, 318)
+            pill(96f, 232f, 345f, 304f, cream)
+            val chapter = StoryProgression.currentChapter(state)
+            if (chapter != null) {
+                val goals = chapter.evaluateGoals(state, placedItemsProvider())
+                val doneCount = goals.count { it.completed }
+                val readyMark = if (doneCount == goals.size) "🎁 " else ""
+                caption("${readyMark}Chương ${chapter.number}/5", 104f, 261f, 24f, ink)
+                caption("Mục tiêu: $doneCount/${goals.size} (Chạm xem)", 104f, 292f, 20f, ink)
+            } else {
+                caption("👑 Huyền Thoại", 104f, 261f, 24f, ink)
+                caption("Đơn làng: ${state.ordersCompleted}", 104f, 292f, 21f, ink)
+            }
+
+            toolbarCenters.forEachIndexed { i, center ->
+                val src = Rect(
+                    toolbar.width * i / 5,
+                    toolbar.height * 198 / 724,
+                    toolbar.width * (i + 1) / 5,
+                    toolbar.height * 515 / 724
+                )
+                val dst = RectF(center - 80f, 770f, center + 80f, 887f)
+                paint.color = Color.WHITE
+                c.drawBitmap(toolbar, src, dst, paint)
+                paint.textAlign = Paint.Align.CENTER
+                paint.typeface = Typeface.DEFAULT_BOLD
+                paint.textSize = 27f
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = 5f
+                paint.strokeJoin = Paint.Join.ROUND
+                paint.color = ink
+                c.drawText(toolbarNames[i], center.toFloat(), 910f, paint)
+                paint.style = Paint.Style.FILL
+                paint.color = cream
+                c.drawText(toolbarNames[i], center.toFloat(), 910f, paint)
             }
             c.restore()
         }
 
         override fun onDraw(c: Canvas) {
             val now = SystemClock.uptimeMillis()
-            val step = (now-last).coerceIn(0,50)*min(width,height)*.00053125f
-            last=now
-            val d=distance(tx,ty)
-            val steering = panel == null && workingPlot < 0 && (stickX != 0f || stickY != 0f)
-            val ratio = if (d > 1f) min(1f,step/d) else 0f
-            val nextX = if (steering) farmerX + stickX*step/width else farmerX + (tx-farmerX)*ratio
-            val nextY = if (steering) farmerY + stickY*step/height else farmerY + (ty-farmerY)*ratio
+            val step = (now - last).coerceIn(0, 50) * min(width, height) * .00055f
+            last = now
+
+            if (waypoints.isNotEmpty()) {
+                advanceWaypointIfNeeded()
+            }
+            val d = distance(tx, ty)
+            val busy = workingPlot >= 0 || fishingUntil > 0L
+            val steering = panel == null && !busy && (stickX != 0f || stickY != 0f)
+            val ratio = if (!busy && d > 1f) min(1f, step / d) else 0f
+            val nextX = if (steering) farmerX + stickX * step / width else farmerX + (tx - farmerX) * ratio
+            val nextY = if (steering) farmerY + stickY * step / height else farmerY + (ty - farmerY) * ratio
             val requested = nextX != farmerX || nextY != farmerY
             val previousX = farmerX
             val previousY = farmerY
+
             if (requested) {
-                val result = FarmMap.move(farmerX*FarmMap.WIDTH, farmerY*FarmMap.HEIGHT,
-                    (nextX-farmerX)*FarmMap.WIDTH, (nextY-farmerY)*FarmMap.HEIGHT, steering)
+                val result = FarmMap.move(
+                    farmerX * FarmMap.WIDTH,
+                    farmerY * FarmMap.HEIGHT,
+                    (nextX - farmerX) * FarmMap.WIDTH,
+                    (nextY - farmerY) * FarmMap.HEIGHT,
+                    steering || waypoints.isNotEmpty()
+                )
                 val resolvedX = result.x / FarmMap.WIDTH
                 val resolvedY = result.y / FarmMap.HEIGHT
-                if (abs(resolvedX-farmerX) > .0001f) facingRight = resolvedX > farmerX
+                if (abs(resolvedX - farmerX) > .0001f) facingRight = resolvedX > farmerX
                 farmerX = resolvedX
                 farmerY = resolvedY
-                if (steering || abs(nextX-farmerX) + abs(nextY-farmerY) > .000001f) {
+                if (waypoints.isNotEmpty() && distance(tx, ty) <= maxOf(5f, min(width, height) * 0.012f)) {
+                    waypoints.removeFirst()
+                    if (waypoints.isNotEmpty()) {
+                        tx = waypoints.first().first
+                        ty = waypoints.first().second
+                    } else {
+                        tx = farmerX
+                        ty = farmerY
+                    }
+                } else if (steering || (waypoints.isEmpty() && abs(nextX - farmerX) + abs(nextY - farmerY) > .000001f)) {
                     tx = farmerX
                     ty = farmerY
                 }
             }
-            val atKitchen = distance(FarmMap.KITCHEN_X/FarmMap.WIDTH,FarmMap.KITCHEN_Y/FarmMap.HEIGHT) <=
-                FarmMap.RADIUS * min(width/FarmMap.WIDTH,height/FarmMap.HEIGHT)
-            if (atKitchen && !inCheckpoint && panel == null) {
-                post { if (isAttachedToWindow && panel == null && inCheckpoint) kitchen() }
+
+            val atKitchen = distance(FarmMap.KITCHEN_X / FarmMap.WIDTH, FarmMap.KITCHEN_Y / FarmMap.HEIGHT) <=
+                FarmMap.RADIUS * min(width / FarmMap.WIDTH, height / FarmMap.HEIGHT)
+            if (atKitchen && !inKitchenCheckpoint && panel == null) {
+                post { if (isAttachedToWindow && panel == null && inKitchenCheckpoint) kitchen() }
             }
-            inCheckpoint = atKitchen
+            inKitchenCheckpoint = atKitchen
+
+            val atOrders = distance(FarmMap.ORDER_X / FarmMap.WIDTH, FarmMap.ORDER_Y / FarmMap.HEIGHT) <=
+                FarmMap.RADIUS * min(width / FarmMap.WIDTH, height / FarmMap.HEIGHT)
+            if (atOrders && !inOrderCheckpoint && panel == null) {
+                post { if (isAttachedToWindow && panel == null && inOrderCheckpoint) openOrdersBoard() }
+            }
+            inOrderCheckpoint = atOrders
+
             if (workingPlot >= 0 && now >= swingEnd) {
-                state.tilled.add(workingPlot); workingPlot=-1; onChanged(); notice("Đất đã tơi. Chọn Gieo hạt.")
+                state.tilled.add(workingPlot)
+                workingPlot = -1
+                onChanged()
+                notice("⛏️ Đất đã tơi xốp! Chọn Gieo hạt để trồng cây.")
             }
-            fun box(l:Float,t:Float,r:Float,b:Float,color:Int) {
-                paint.color=color; c.drawRect(l*width,t*height,r*width,b*height,paint)
+            if (fishingUntil > 0L && now >= fishingUntil) {
+                fishingUntil = 0L
+                val caught = state.catchFish()
+                onChanged()
+                notice("🎣 Câu được 1 ${caught.icon} ${caught.title} (+${caught.xpReward} XP)!")
             }
-            val unit=min(width,height).toFloat()
-            fun icon(s:String,a:Float,b:Float,size:Float) {
-                paint.color=Color.WHITE; paint.textSize=unit*size; paint.textAlign=Paint.Align.CENTER
-                c.drawText(s,a*width,b*height,paint)
+
+            val unit = min(width, height).toFloat()
+            fun icon(s: String, a: Float, b: Float, size: Float) {
+                paint.color = Color.WHITE
+                paint.textSize = unit * size
+                paint.textAlign = Paint.Align.CENTER
+                c.drawText(s, a * width, b * height, paint)
             }
-            paint.color=Color.WHITE
-            val viewport = RectF(0f,0f,width.toFloat(),height.toFloat())
-            c.drawBitmap(fieldArt,null,viewport,paint)
-            val ringX = FarmMap.KITCHEN_X * width / FarmMap.WIDTH
-            val ringY = FarmMap.KITCHEN_Y * height / FarmMap.HEIGHT
-            val ringRadius = FarmMap.RADIUS * min(width/FarmMap.WIDTH,height/FarmMap.HEIGHT)
-            paint.color = 0xaa579d6a.toInt()
-            c.drawCircle(ringX,ringY,ringRadius,paint)
-            paint.color = 0xffffedab.toInt()
-            paint.style = Paint.Style.STROKE
-            paint.strokeWidth = ringRadius*.12f
-            c.drawCircle(ringX,ringY,ringRadius,paint)
-            paint.style = Paint.Style.FILL
-            icon("🍲",ringX/width,(ringY+ringRadius*.47f)/height,ringRadius*1.2f/unit)
-            for ((i,pos) in beds.withIndex()) {
-                val (a,b) = pos
+
+            paint.color = Color.WHITE
+            val viewport = RectF(0f, 0f, width.toFloat(), height.toFloat())
+            c.drawBitmap(fieldArt, null, viewport, paint)
+
+            // Draw interactive landmark rings (Kitchen, Order Board, Fishing Pond, Stone Well)
+            drawLandmarkRing(c, FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, "🍲", 0xaa579d6a.toInt())
+            drawLandmarkRing(c, FarmMap.ORDER_X, FarmMap.ORDER_Y, "📋", 0xaac87d32.toInt())
+            drawLandmarkRing(c, FarmMap.POND_X, FarmMap.POND_Y, "🎣", 0xaa3689b5.toInt())
+            drawLandmarkRing(c, FarmMap.WELL_X, FarmMap.WELL_Y, "🪣", 0xaa4a7ac2.toInt())
+
+            for ((i, pos) in beds.withIndex()) {
+                val (a, b) = pos
                 val plot = state.plots[i]
                 if (plot != null) {
                     val left = plot.remainingSeconds(System.currentTimeMillis())
-                    val symbol = if (left==0L) plot.crop.icon else if (left < plot.crop.growSeconds/2) "🌿" else "🌱"
-                    for ((dx,dy) in listOf(-.035f to 0f, .032f to 0f, 0f to -.019f,0f to .024f))
-                        icon(symbol,a+dx,b+dy,.041f)
+                    val symbol = when {
+                        left == 0L -> plot.crop.icon
+                        left < plot.crop.growSeconds / 2 -> "🌿"
+                        else -> "🌱"
+                    }
+                    for ((dx, dy) in listOf(-.035f to 0f, .032f to 0f, 0f to -.019f, 0f to .024f)) {
+                        icon(symbol, a + dx, b + dy, .041f)
+                    }
+                    if (plot.watered && left > 0L) {
+                        icon("💧", a, b - .036f, .028f)
+                    }
                 } else if (i in state.tilled) {
-                    paint.color=0xaa674122.toInt(); paint.strokeWidth=unit*.006f
-                    for (j in -1..1) c.drawLine((a-.038f)*width,(b+.016f+j*.016f)*height,
-                        (a+.038f)*width,(b-.016f+j*.016f)*height,paint)
+                    paint.color = 0xaa674122.toInt()
+                    paint.strokeWidth = unit * .006f
+                    for (j in -1..1) {
+                        c.drawLine(
+                            (a - .038f) * width, (b + .016f + j * .016f) * height,
+                            (a + .038f) * width, (b - .016f + j * .016f) * height, paint
+                        )
+                    }
                 }
             }
-            paint.color=0x47704430; c.drawOval(farmerX*width-unit*.045f,farmerY*height-unit*.013f,farmerX*width+unit*.045f,farmerY*height+unit*.012f,paint)
-            val feet = farmerY*height
-            val h = unit*.18f
-            motion.advance(hypot((farmerX-previousX)*width,(farmerY-previousY)*height)/h)
-            motion.draw(c,farmerX*width,feet,h,facingRight)
-            if(workingPlot>=0) {
-                c.save(); c.rotate((sin(now/66.0)*38).toFloat(),farmerX*width,farmerY*height-unit*.05f)
-                icon("⛏️",farmerX+.05f,farmerY-.02f,.08f); c.restore()
+
+            paint.style = Paint.Style.FILL
+            paint.color = 0x47704430
+            c.drawOval(
+                farmerX * width - unit * .045f, farmerY * height - unit * .013f,
+                farmerX * width + unit * .045f, farmerY * height + unit * .012f, paint
+            )
+            val feet = farmerY * height
+            val h = unit * .18f
+            motion.advance(hypot((farmerX - previousX) * width, (farmerY - previousY) * height) / h)
+            motion.draw(c, farmerX * width, feet, h, facingRight)
+
+            if (workingPlot >= 0) {
+                c.save()
+                c.rotate((sin(now / 66.0) * 38).toFloat(), farmerX * width, farmerY * height - unit * .05f)
+                icon("⛏️", farmerX + .05f, farmerY - .02f, .08f)
+                c.restore()
+            } else if (fishingUntil > 0L) {
+                c.save()
+                c.rotate((sin(now / 90.0) * 18).toFloat(), farmerX * width, farmerY * height - unit * .06f)
+                icon("🎣", farmerX + .04f, farmerY - .05f, .085f)
+                c.restore()
             }
+
             drawHud(c)
             updateAction()
-            postInvalidateDelayed(if(steering || distance(tx,ty) > 1f || workingPlot>=0) 16L else 250L)
+            val activeAnim = steering || waypoints.isNotEmpty() || distance(tx, ty) > 1f || workingPlot >= 0 || fishingUntil > 0L
+            postInvalidateDelayed(if (activeAnim) 16L else 250L)
         }
     }
 }
-
-

@@ -51,6 +51,7 @@ class LivingRoomGameView @JvmOverloads constructor(
         fun onItemPlacedInRoom(item: PlacedItem)
         fun onItemMovedInRoom(item: PlacedItem)
         fun onItemReturnedToBag(item: PlacedItem)
+        fun onLockedRoomTapped(room: RoomType) {}
     }
 
     var eventListener: GameEventListener? = null
@@ -59,6 +60,8 @@ class LivingRoomGameView @JvmOverloads constructor(
     private val livingRoomBitmap: Bitmap by lazy { decodeSampledBitmap(R.drawable.living_room, 1024) }
     private val bedRoomBitmap: Bitmap by lazy { decodeSampledBitmap(R.drawable.bed_room, 1024) }
     private val bathRoomBitmap: Bitmap by lazy { decodeSampledBitmap(R.drawable.bath_room, 1024) }
+    private val diningRoomBitmap: Bitmap by lazy { decodeSampledBitmap(R.drawable.dining_room, 1024) }
+    private val sunRoomBitmap: Bitmap by lazy { decodeSampledBitmap(R.drawable.sun_room, 1024) }
 
     // Multi-Frame Cat Animation Bitmaps (8-frame walk cycles + 4-frame action cycles)
     private val catSitFrames: Array<Bitmap> by lazy {
@@ -182,6 +185,32 @@ class LivingRoomGameView @JvmOverloads constructor(
         PointF(0.150f, 0.625f)
     )
 
+    private val diningVisualPoly = arrayOf(
+        PointF(0.500f, 0.435f),
+        PointF(0.902f, 0.635f),
+        PointF(0.492f, 0.890f),
+        PointF(0.098f, 0.630f)
+    )
+    private val diningSafePoly = arrayOf(
+        PointF(0.500f, 0.470f),
+        PointF(0.848f, 0.632f),
+        PointF(0.492f, 0.850f),
+        PointF(0.152f, 0.625f)
+    )
+
+    private val sunVisualPoly = arrayOf(
+        PointF(0.500f, 0.390f),
+        PointF(0.925f, 0.615f),
+        PointF(0.498f, 0.905f),
+        PointF(0.072f, 0.605f)
+    )
+    private val sunSafePoly = arrayOf(
+        PointF(0.500f, 0.428f),
+        PointF(0.862f, 0.608f),
+        PointF(0.498f, 0.865f),
+        PointF(0.128f, 0.598f)
+    )
+
     // Door portal coordinates
     private val livingRoomDoorPt = PointF(0.145f, 0.545f)
     private val bedRoomDoorPt = PointF(0.825f, 0.585f)
@@ -254,10 +283,14 @@ class LivingRoomGameView @JvmOverloads constructor(
         private set
     private data class Door(val from: RoomType,val to: RoomType,val point: PointF,val arrival: PointF)
     private val doors = listOf(
-        Door(RoomType.LIVING_ROOM,RoomType.BED_ROOM,livingRoomDoorPt,PointF(.73f,.58f)),
-        Door(RoomType.BED_ROOM,RoomType.LIVING_ROOM,bedRoomDoorPt,PointF(.23f,.56f)),
-        Door(RoomType.LIVING_ROOM,RoomType.BATH_ROOM,PointF(.83f,.56f),PointF(.30f,.64f)),
-        Door(RoomType.BATH_ROOM,RoomType.LIVING_ROOM,bathRoomExitPt,PointF(.72f,.57f))
+        Door(RoomType.LIVING_ROOM, RoomType.BED_ROOM, livingRoomDoorPt, PointF(.73f, .58f)),
+        Door(RoomType.BED_ROOM, RoomType.LIVING_ROOM, bedRoomDoorPt, PointF(.23f, .56f)),
+        Door(RoomType.LIVING_ROOM, RoomType.BATH_ROOM, PointF(.83f, .56f), PointF(.30f, .64f)),
+        Door(RoomType.BATH_ROOM, RoomType.LIVING_ROOM, bathRoomExitPt, PointF(.72f, .57f)),
+        Door(RoomType.LIVING_ROOM, RoomType.DINING_ROOM, PointF(.26f, .70f), PointF(.72f, .63f)),
+        Door(RoomType.DINING_ROOM, RoomType.LIVING_ROOM, PointF(.82f, .63f), PointF(.34f, .67f)),
+        Door(RoomType.LIVING_ROOM, RoomType.SUN_ROOM, PointF(.74f, .70f), PointF(.72f, .59f)),
+        Door(RoomType.SUN_ROOM, RoomType.LIVING_ROOM, PointF(.825f, .585f), PointF(.66f, .67f))
     )
     private var plannedDoor: Door? = null
     private var catGoal: PointF? = null
@@ -409,22 +442,39 @@ class LivingRoomGameView @JvmOverloads constructor(
     private val floorPath = Path()
     private val safeFloorPath = Path()
 
+    private val lockedDoorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#775D4037")
+        style = Paint.Style.FILL
+    }
+    private val lockedDoorStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#FFFFCA28")
+        style = Paint.Style.STROKE
+        strokeWidth = 3.5f
+        pathEffect = DashPathEffect(floatArrayOf(8f, 6f), 0f)
+    }
+
     private fun currentVisualPolygon(): Array<PointF> = when (currentRoom) {
         RoomType.LIVING_ROOM -> livingVisualPoly
         RoomType.BED_ROOM -> bedVisualPoly
         RoomType.BATH_ROOM -> bathVisualPoly
+        RoomType.DINING_ROOM -> diningVisualPoly
+        RoomType.SUN_ROOM -> sunVisualPoly
     }
 
     private fun currentSafePolygon(room: RoomType = currentRoom): Array<PointF> = when (room) {
         RoomType.LIVING_ROOM -> livingSafePoly
         RoomType.BED_ROOM -> bedSafePoly
         RoomType.BATH_ROOM -> bathSafePoly
+        RoomType.DINING_ROOM -> diningSafePoly
+        RoomType.SUN_ROOM -> sunSafePoly
     }
 
     private fun currentRoomBitmap(): Bitmap = when (currentRoom) {
         RoomType.LIVING_ROOM -> livingRoomBitmap
         RoomType.BED_ROOM -> bedRoomBitmap
         RoomType.BATH_ROOM -> bathRoomBitmap
+        RoomType.DINING_ROOM -> diningRoomBitmap
+        RoomType.SUN_ROOM -> sunRoomBitmap
     }
 
     fun loadFromSavedState(savedPlayer: SavedPlayerState, savedItems: List<PlacedItem>) {
@@ -453,6 +503,7 @@ class LivingRoomGameView @JvmOverloads constructor(
 
         allPlacedItems.clear()
         allPlacedItems.addAll(savedItems)
+        foodStock.recordRoomVisited(currentRoom)
         eventListener?.onRoomChanged(currentRoom)
         invalidate()
     }
@@ -485,7 +536,12 @@ class LivingRoomGameView @JvmOverloads constructor(
     }
 
     fun switchToRoom(newRoom: RoomType, spawnU: Float = 0.50f, spawnV: Float = 0.62f, faceLeft: Boolean = false) {
+        if (!foodStock.isRoomUnlocked(newRoom)) {
+            eventListener?.onLockedRoomTapped(newRoom)
+            return
+        }
         currentRoom = newRoom
+        foodStock.recordRoomVisited(newRoom)
         val poly = currentSafePolygon()
         val clamped = clampToPolygon(spawnU, spawnV, poly)
         playerU = clamped.x
@@ -607,17 +663,20 @@ class LivingRoomGameView @JvmOverloads constructor(
     }
 
     private fun findActivityItem(activity: CatState): PlacedItem? =
-        allPlacedItems.filter { it.type.triggerState == activity && usable(it) }.minByOrNull {
-            if (it.room == catRoom) hypot(it.u-catU,it.v-catV) else 2f
+        allPlacedItems.filter {
+            it.type.triggerState == activity && usable(it) && foodStock.isRoomUnlocked(it.room)
+        }.minByOrNull {
+            if (it.room == catRoom) hypot(it.u - catU, it.v - catV) else 2f
         }
 
     private fun pursue(item: PlacedItem) {
+        if (!foodStock.isRoomUnlocked(item.room)) return
         plannedItem = item
         plannedDoor = if (item.room == catRoom) null else
-            doors.firstOrNull { it.from == catRoom && it.to == item.room }
-                ?: doors.first { it.from == catRoom && it.to == RoomType.LIVING_ROOM }
-        val point = plannedDoor?.point ?: PointF(item.u,item.v)
-        catGoal = clampToPolygon(point.x,point.y,currentSafePolygon(catRoom))
+            doors.firstOrNull { it.from == catRoom && it.to == item.room && foodStock.isRoomUnlocked(it.to) }
+                ?: doors.firstOrNull { it.from == catRoom && it.to == RoomType.LIVING_ROOM }
+        val point = plannedDoor?.point ?: PointF(item.u, item.v)
+        catGoal = clampToPolygon(point.x, point.y, currentSafePolygon(catRoom))
     }
 
     private fun atItem(item: PlacedItem): Boolean = usable(item) && item.room == catRoom &&
@@ -672,6 +731,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                 hungerLevel = (hungerLevel + 8).coerceAtMost(100)
                 dirtiness = (dirtiness + 6).coerceAtMost(100)
                 energy = (energy - 8).coerceAtLeast(10)
+                foodStock.recordCatCareAction()
                 spawnParticle(catU, catV - 0.12f, "🧶 +20🪙", Color.parseColor("#FF8A65"))
                 eventListener?.onGoldEarned(20)
             }
@@ -692,17 +752,20 @@ class LivingRoomGameView @JvmOverloads constructor(
             CatState.BATH_TUB -> {
                 dirtiness = (dirtiness - 25).coerceAtLeast(0)
                 happiness = (happiness + 10).coerceAtMost(100)
+                foodStock.recordCatCareAction()
                 spawnParticle(catU, catV - 0.12f, "🛁 +15🪙", Color.parseColor("#4FC3F7"))
                 eventListener?.onGoldEarned(15)
             }
             CatState.BATH_SOAP -> {
                 dirtiness = (dirtiness - 35).coerceAtLeast(0)
+                foodStock.recordCatCareAction()
                 spawnParticle(catU, catV - 0.12f, "🧼 +15🪙", Color.parseColor("#F48FB1"))
                 eventListener?.onGoldEarned(15)
             }
             CatState.BATH_RINSE -> {
                 dirtiness = (dirtiness - 35).coerceAtLeast(0)
                 health = (health + 8).coerceAtMost(100)
+                foodStock.recordCatCareAction()
                 spawnParticle(catU, catV - 0.12f, "🚿 +15🪙", Color.parseColor("#29B6F6"))
                 eventListener?.onGoldEarned(15)
             }
@@ -710,6 +773,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                 dirtiness = 0
                 health = (health + 10).coerceAtMost(100)
                 happiness = (happiness + 15).coerceAtMost(100)
+                foodStock.recordCatCareAction()
                 spawnParticle(catU, catV - 0.12f, "✨ +20🪙", Color.parseColor("#FFD54F"))
                 eventListener?.onGoldEarned(20)
             }
@@ -914,18 +978,22 @@ class LivingRoomGameView @JvmOverloads constructor(
 
     private fun drawRoomDoorPortal(canvas: Canvas) {
         for (door in doors) {
-            if (door.from == currentRoom) drawDoor(canvas,door.point,"🚪${door.to.icon}")
+            if (door.from == currentRoom) {
+                val unlocked = foodStock.isRoomUnlocked(door.to)
+                val badge = if (unlocked) "🚪${door.to.icon}" else "🔒${door.to.icon}"
+                drawDoor(canvas, door.point, badge, unlocked)
+            }
         }
     }
 
-    private fun drawDoor(canvas: Canvas, pt: PointF, label: String) {
+    private fun drawDoor(canvas: Canvas, pt: PointF, label: String, unlocked: Boolean) {
         val sx = uToWorldX(pt.x)
         val sy = vToWorldY(pt.y)
         val pulse = 1f + 0.08f * sin(animTimeSec * 5f)
         val rx = roomRect.width() * 0.048f * pulse
         val ry = roomRect.height() * 0.026f * pulse
-        canvas.drawOval(sx - rx, sy - ry, sx + rx, sy + ry, doorPortalPaint)
-        canvas.drawOval(sx - rx, sy - ry, sx + rx, sy + ry, doorPortalStrokePaint)
+        canvas.drawOval(sx - rx, sy - ry, sx + rx, sy + ry, if (unlocked) doorPortalPaint else lockedDoorPaint)
+        canvas.drawOval(sx - rx, sy - ry, sx + rx, sy + ry, if (unlocked) doorPortalStrokePaint else lockedDoorStrokePaint)
         canvas.drawText(label, sx, sy - ry * 1.1f, doorIconPaint)
     }
 
@@ -1085,10 +1153,13 @@ class LivingRoomGameView @JvmOverloads constructor(
             if (decisionDelay > 0f) return
             val random = kotlin.random.Random
             if (random.nextInt(5) == 0) {
-                val door = doors.filter { it.from == catRoom }.random()
-                plannedDoor = door
-                catGoal = clampToPolygon(door.point.x,door.point.y,currentSafePolygon(catRoom))
-                return
+                val openDoors = doors.filter { it.from == catRoom && foodStock.isRoomUnlocked(it.to) }
+                if (openDoors.isNotEmpty()) {
+                    val door = openDoors.random()
+                    plannedDoor = door
+                    catGoal = clampToPolygon(door.point.x, door.point.y, currentSafePolygon(catRoom))
+                    return
+                }
             }
             val eatWeight = if (animTimeSec >= nextMealTime && hungerLevel >= 18) hungerLevel/2 else 0
             val sleepWeight = if (animTimeSec >= nextSleepTime && energy <= 85) (100-energy)/2 else 0
@@ -1143,8 +1214,15 @@ class LivingRoomGameView @JvmOverloads constructor(
     private fun checkDoorwayTrigger(): Boolean {
         if (doorCooldownSec > 0f || isEditMode) return false
         for (door in doors) {
-            if (door.from == currentRoom && hypot(playerU-door.point.x,playerV-door.point.y) < .06f) {
-                switchToRoom(door.to,door.arrival.x,door.arrival.y)
+            if (door.from == currentRoom && hypot(playerU - door.point.x, playerV - door.point.y) < .06f) {
+                if (foodStock.isRoomUnlocked(door.to)) {
+                    switchToRoom(door.to, door.arrival.x, door.arrival.y)
+                } else {
+                    doorCooldownSec = 1.8f
+                    walkTargetU = null
+                    walkTargetV = null
+                    eventListener?.onLockedRoomTapped(door.to)
+                }
                 return true
             }
         }
@@ -1518,6 +1596,13 @@ class LivingRoomGameView @JvmOverloads constructor(
                         cancelActiveAction()
                         resetCatPlan()
                         pursue(item)
+                        return true
+                    }
+                    val tappedDoor = doors.firstOrNull {
+                        it.from == currentRoom && hypot(touchU - it.point.x, touchV - it.point.y) < 0.068f
+                    }
+                    if (tappedDoor != null && !foodStock.isRoomUnlocked(tappedDoor.to)) {
+                        eventListener?.onLockedRoomTapped(tappedDoor.to)
                         return true
                     }
                     if (isInsidePolygon(touchU, touchV, visualPoly)) {

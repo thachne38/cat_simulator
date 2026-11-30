@@ -75,7 +75,30 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Exit Bathroom button (Only visible when inside Bathroom) -->
+        <!-- Level & Story Progress Pill -->
+        <LinearLayout
+            android:id="@+id/btnQuestPill"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="12dp">
+
+            <TextView
+                android:id="@+id/tvLevelQuest"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="⭐ Lv.1 • 📖 C1"
+                android:textColor="#FFE082"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Exit Sub-Room button (Visible when inside Bathroom / Dining / Sunroom) -->
         <TextView
             android:id="@+id/btnExitBathroom"
             android:layout_width="44dp"
@@ -254,6 +277,20 @@
             android:text="🌾"
             android:textColor="#FFD54F"
             android:textSize="22sp" />
+
+        <TextView
+            android:id="@+id/btnStoryHud"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:contentDescription="Nhật ký cốt truyện và chuyển phòng"
+            android:text="📖"
+            android:textColor="#FFD54F"
+            android:textSize="21sp" />
     </LinearLayout>
 
     <!-- BOTTOM-LEFT: Clean 360 Degree Virtual Joystick -->

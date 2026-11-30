@@ -30,6 +30,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     private lateinit var joystick360: Joystick360View
     private lateinit var tvGold: TextView
     private lateinit var tvCatStatus: TextView
+    private lateinit var tvLevelQuest: TextView
     private lateinit var btnExitBathroom: View
     private lateinit var btnBag: TextView
     private lateinit var btnWardrobe: TextView
@@ -91,6 +92,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         joystick360 = findViewById(R.id.joystick360)
         tvGold = findViewById(R.id.tvGold)
         tvCatStatus = findViewById(R.id.tvCatStatus)
+        tvLevelQuest = findViewById(R.id.tvLevelQuest)
         btnExitBathroom = findViewById(R.id.btnExitBathroom)
         btnBag = findViewById(R.id.btnBag)
         btnWardrobe = findViewById(R.id.btnWardrobe)
@@ -163,9 +165,12 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             }
         }
 
-        // Top Gold pill (tap for bonus gold)
+        // Top Gold pill & Story/Level pill -> open Story Journal & Orders Hub
         findViewById<View>(R.id.btnGoldPill).setOnClickListener {
-            addGold(50)
+            openStoryAndVillageHub()
+        }
+        findViewById<View>(R.id.btnQuestPill).setOnClickListener {
+            openStoryAndVillageHub()
         }
 
         // Top Cat Status pill (tap to open Cat Info panel)
@@ -173,7 +178,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             showCatInfoCard(focusCamera = true)
         }
 
-        // Exit Bathroom button -> returns to Living Room
+        // Exit Sub-Room button -> returns to Living Room
         btnExitBathroom.setOnClickListener {
             gameView.switchToRoom(RoomType.LIVING_ROOM, 0.50f, 0.62f, false)
             savePlayerStateToDatabase()
@@ -211,14 +216,19 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             gameView.toggleFloorBorder()
         }
 
-        // Right border icon button: Shopping (🛒)
+        // Right border icon buttons: Shopping (🛒), Farm (🌾), Story & Rooms (📖)
         findViewById<View>(R.id.btnShop).setOnClickListener {
             androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Cửa hàng")
-                .setItems(arrayOf("🛋️  Nội thất", "🥣  Thức ăn cho mèo")) { _, i ->
-                    if (i == 0) openVisualShopModal(ShopCategory.CAT_TOYS) else buyFood()
+                .setItems(arrayOf("🛋️  Nội thất", "🥣  Thức ăn cho mèo", "🗺️  Mở rộng & Đi tới Phòng")) { _, i ->
+                    when (i) {
+                        0 -> openVisualShopModal(ShopCategory.CAT_TOYS)
+                        1 -> buyFood()
+                        else -> openRoomTravelDialog()
+                    }
                 }.show()
         }
         findViewById<View>(R.id.btnFarm).setOnClickListener { openFarm() }
+        findViewById<View>(R.id.btnStoryHud).setOnClickListener { openStoryAndVillageHub() }
 
         // Cat Info Panel buttons
         findViewById<View>(R.id.btnCloseCatInfo).setOnClickListener {
@@ -342,15 +352,39 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         cardShopModal.visibility = View.GONE
         cardCatInfo.visibility = View.GONE
         gameView.setJoystickInput(0f, 0f, 0f)
-        farmScreen = FarmScreen(this, avatarRes, farmState, { goldCount }, { index, crop ->
-            val planted = farmState.plant(index, crop, goldCount, System.currentTimeMillis())
-            if (planted) {
-                goldCount -= crop.seedPrice
+        farmScreen = FarmScreen(
+            context = this,
+            avatarRes = avatarRes,
+            state = farmState,
+            gold = { goldCount },
+            placedItemsProvider = { gameView.allPlacedItems },
+            onPlant = { index, crop ->
+                val planted = farmState.plant(index, crop, goldCount, System.currentTimeMillis())
+                if (planted) {
+                    goldCount -= crop.seedPrice
+                    updateGoldUi()
+                    savePlayerStateToDatabase()
+                }
+                planted
+            },
+            onRewardGold = { earned ->
+                goldCount += earned
                 updateGoldUi()
+            },
+            onClaimChapterReward = { claim ->
+                applyChapterRewardClaim(claim)
+            },
+            onChanged = {
+                updateQuestHudUi()
                 savePlayerStateToDatabase()
+            },
+            onExit = {
+                updateGoldUi()
+                updateQuestHudUi()
+                gameView.invalidate()
+                closeFarm()
             }
-            planted
-        }, { savePlayerStateToDatabase() }, ::closeFarm).also { screen ->
+        ).also { screen ->
             findViewById<View>(R.id.main).visibility = View.GONE
             findViewById<ViewGroup>(android.R.id.content).addView(screen, ViewGroup.LayoutParams(-1,-1))
             androidx.core.view.WindowCompat.getInsetsController(window,window.decorView).apply {
@@ -364,9 +398,9 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     // ---- 1) Visual Icon-Only Shopping Modal (🛒) ----
 
     private fun buyFood() {
-        val meals = FarmMeal.entries
+        val meals = FarmMeal.entries.filter { it.minLevel <= farmState.level }
         androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Thức ăn • 🪙 $goldCount")
-            .setItems(meals.map { "${it.icon} ${it.title} • ${it.price} vàng" }.toTypedArray()) { _, i ->
+            .setItems(meals.map { "${it.icon} ${it.title} (-${it.nutrition} đói) • ${it.price} vàng" }.toTypedArray()) { _, i ->
                 val meal = meals[i]
                 val message = if (goldCount >= meal.price) {
                     goldCount -= meal.price
@@ -385,15 +419,199 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         if (available.isEmpty()) {
             menu.setMessage("Kho hết thức ăn. Nấu ở nông trại hoặc mua trong cửa hàng.")
                 .setPositiveButton("Mua thức ăn") { _, _ -> buyFood() }
+                .setNeutralButton("🌾 Ra Nông trại") { _, _ -> openFarm() }
         } else {
             menu.setItems(available.map { "${it.icon} ${it.title} ×${farmState.meals[it]}" }.toTypedArray()) { _, i ->
                 if (bowl in gameView.allPlacedItems && farmState.fillBowl(bowl.uid,available[i])) {
+                    updateQuestHudUi()
                     savePlayerStateToDatabase()
                     gameView.invalidate()
                 }
             }
         }
         menu.setNegativeButton("Đóng",null).show()
+    }
+
+    private fun applyChapterRewardClaim(claim: ChapterRewardClaim) {
+        goldCount += claim.goldEarned
+        claim.bonusItems.forEach { (itemType, qty) ->
+            val newQty = (bagInventory[itemType] ?: 0) + qty
+            bagInventory[itemType] = newQty
+            dbHelper.saveBagItemQuantity(itemType, newQty)
+        }
+        claim.unlockedCosmetics.forEach { cid ->
+            unlockedCosmetics.add(cid)
+            dbHelper.unlockCosmetic(cid)
+        }
+        updateGoldUi()
+        updateQuestHudUi()
+        savePlayerStateToDatabase()
+        gameView.invalidate()
+    }
+
+    private fun openStoryAndVillageHub() {
+        farmState.ensureOrdersFilled()
+        val placed = gameView.allPlacedItems
+        val chapter = StoryProgression.currentChapter(farmState)
+        val sb = StringBuilder()
+        sb.append("⭐ Cấp độ Gắn kết: Lv.${farmState.level} (${farmState.xp}/${farmState.xpForNextLevel()} XP)\n")
+        sb.append("🪙 Vàng hiện có: $goldCount   •   📦 Đơn đã giao: ${farmState.ordersCompleted}\n\n")
+
+        val canClaimChapter = StoryProgression.canClaimCurrentChapter(farmState, placed)
+        val canClaimPrestige = StoryProgression.canClaimPrestigeChest(farmState)
+
+        if (chapter != null) {
+            sb.append("${chapter.icon} ${chapter.title}\n")
+            sb.append("${chapter.narrator}: “${chapter.storyText}”\n\n")
+            chapter.evaluateGoals(farmState, placed).forEach { g ->
+                val mark = if (g.completed) "✅" else "⬜"
+                sb.append("$mark ${g.icon} ${g.description}: ${g.current}/${g.target}\n")
+            }
+            sb.append("\n🎁 Thưởng chương: ${chapter.rewardLabel}")
+        } else {
+            val nextTarget = StoryProgression.nextPrestigeTarget(farmState)
+            sb.append("👑 Danh hiệu: Chủ Trang Trại Huyền Thoại!\n")
+            sb.append("Bạn đã hoàn tất 5 Chương truyện. Hoàn thành mỗi 5 Đơn hàng Làng Mèo để nhận Rương Mùa Vụ!\n")
+            sb.append("📦 Tiến độ Rương tiếp theo: ${farmState.ordersCompleted}/$nextTarget đơn")
+        }
+
+        val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("📖 Nhật Ký Làng Mèo")
+            .setMessage(sb.toString())
+
+        if (canClaimChapter) {
+            dialog.setPositiveButton("🎉 Nhận thưởng Chương!") { _, _ ->
+                val claimed = StoryProgression.claimCurrentChapter(farmState, placed)
+                if (claimed != null) {
+                    applyChapterRewardClaim(claimed)
+                    android.widget.Toast.makeText(
+                        this,
+                        "🎊 Hoàn thành ${claimed.chapterTitle}! ${claimed.summaryText}",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                    openStoryAndVillageHub()
+                }
+            }
+        } else if (canClaimPrestige) {
+            dialog.setPositiveButton("🎁 Mở Rương (+350🪙)") { _, _ ->
+                val claimed = StoryProgression.claimPrestigeChest(farmState)
+                if (claimed != null) {
+                    applyChapterRewardClaim(claimed)
+                    android.widget.Toast.makeText(this, "🎉 Đã nhận Rương Mùa Vụ!", android.widget.Toast.LENGTH_SHORT).show()
+                    openStoryAndVillageHub()
+                }
+            }
+        } else {
+            dialog.setPositiveButton("📋 Đơn hàng Làng") { _, _ ->
+                openHouseOrdersDialog()
+            }
+        }
+
+        dialog.setNeutralButton("🗺️ Các Phòng") { _, _ ->
+            openRoomTravelDialog()
+        }
+        dialog.setNegativeButton("🌾 Ra Nông Trại") { _, _ ->
+            openFarm()
+        }
+        dialog.show()
+    }
+
+    private fun openHouseOrdersDialog() {
+        farmState.ensureOrdersFilled()
+        val labels = farmState.activeOrders.map { order ->
+            val status = if (order.canFulfill(farmState)) "✅ Giao ngay" else "⏳ Chưa đủ"
+            "${order.npcIcon} ${order.npcName} (+${order.rewardGold}🪙 +${order.rewardXp}XP)\nCần: ${order.summaryRequirements(farmState)} [$status]"
+        }.toTypedArray()
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("📋 Đơn Hàng Làng Mèo • Đã giao ${farmState.ordersCompleted}")
+            .setItems(labels) { _, idx ->
+                val order = farmState.activeOrders.getOrNull(idx) ?: return@setItems
+                if (order.canFulfill(farmState)) {
+                    val res = StoryProgression.deliverOrder(farmState, idx)
+                    if (res != null) {
+                        addGold(res.goldEarned)
+                        updateQuestHudUi()
+                        savePlayerStateToDatabase()
+                        val lvlUp = if (res.levelsGained > 0) " 🎉 Lên Cấp ${farmState.level}!" else ""
+                        android.widget.Toast.makeText(
+                            this,
+                            "🚚 Đã giao đơn cho ${res.order.npcName}: +${res.goldEarned}🪙 +${res.xpEarned}XP!$lvlUp",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                } else {
+                    android.widget.Toast.makeText(
+                        this,
+                        "Chưa đủ nguyên liệu! Hãy ra Nông trại 🌾 trồng cây, câu cá hoặc nấu món ăn nhé.",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+            .setPositiveButton("🌾 Ra Nông Trại") { _, _ -> openFarm() }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    private fun openRoomTravelDialog() {
+        val rooms = RoomType.entries
+        val items = rooms.map { room ->
+            val currentTag = if (gameView.currentRoom == room) " (Đang ở đây)" else ""
+            if (farmState.isRoomUnlocked(room)) {
+                "${room.icon}  ${room.title}$currentTag"
+            } else {
+                "🔒 ${room.icon}  ${room.title} — Mở miễn phí ở Chương ${room.unlockChapterHint} hoặc ${room.unlockGoldCost} 🪙"
+            }
+        }.toTypedArray()
+
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🗺️ Sơ Đồ Biệt Thự Mèo")
+            .setItems(items) { _, idx ->
+                val chosen = rooms[idx]
+                if (farmState.isRoomUnlocked(chosen)) {
+                    gameView.switchToRoom(chosen, 0.50f, 0.62f, false)
+                    updateQuestHudUi()
+                    savePlayerStateToDatabase()
+                } else {
+                    onLockedRoomTapped(chosen)
+                }
+            }
+            .setNegativeButton("Đóng", null)
+            .show()
+    }
+
+    override fun onLockedRoomTapped(room: RoomType) {
+        val chapterMsg = if (room.unlockChapterHint > 0) {
+            "Bạn có thể mở miễn phí khi hoàn thành Chương ${room.unlockChapterHint} trong Nhật ký Làng Mèo, hoặc mở khóa sớm ngay bây giờ bằng ${room.unlockGoldCost} 🪙."
+        } else {
+            "Mở khóa phòng này với ${room.unlockGoldCost} 🪙."
+        }
+        val builder = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🔒 ${room.icon} ${room.title} đang khóa")
+            .setMessage("$chapterMsg\n\nSố vàng hiện có: 🪙 $goldCount")
+            .setNeutralButton("📖 Xem Cốt truyện") { _, _ -> openStoryAndVillageHub() }
+            .setNegativeButton("Để sau", null)
+
+        if (goldCount >= room.unlockGoldCost) {
+            builder.setPositiveButton("🔓 Mở ngay (${room.unlockGoldCost} 🪙)") { _, _ ->
+                val spent = farmState.unlockRoomWithGold(room, goldCount)
+                if (spent != null) {
+                    goldCount -= spent
+                    updateGoldUi()
+                    gameView.switchToRoom(room, 0.50f, 0.62f, false)
+                    updateQuestHudUi()
+                    savePlayerStateToDatabase()
+                    android.widget.Toast.makeText(
+                        this,
+                        "🎉 Đã mở khóa ${room.icon} ${room.title}!",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        } else {
+            builder.setPositiveButton("🌾 Kiếm vàng ở Nông trại") { _, _ -> openFarm() }
+        }
+        builder.show()
     }
 
     private fun openVisualShopModal(category: ShopCategory) {
@@ -693,6 +911,24 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         if (::tvShopModalGold.isInitialized) {
             tvShopModalGold.text = "🪙 $goldCount"
         }
+        updateQuestHudUi()
+    }
+
+    private fun updateQuestHudUi() {
+        if (!::tvLevelQuest.isInitialized) return
+        val placed = gameView.allPlacedItems
+        val chapter = StoryProgression.currentChapter(farmState)
+        val badge = when {
+            StoryProgression.canClaimCurrentChapter(farmState, placed) ||
+                StoryProgression.canClaimPrestigeChest(farmState) -> "🎁 Nhận!"
+            chapter != null -> {
+                val goals = chapter.evaluateGoals(farmState, placed)
+                val done = goals.count { it.completed }
+                "📖 C${chapter.number} ($done/${goals.size})"
+            }
+            else -> "👑 Đỉnh cao"
+        }
+        tvLevelQuest.text = "⭐ Lv.${farmState.level} • $badge"
     }
 
     private fun updateCatStatusUi(
@@ -703,6 +939,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     ) {
         tvCatStatus.text = "${gameView.currentRoom.icon} ${state.icon}"
         updateCatInfoCardUi(dirtiness, health, hungerLevel)
+        updateQuestHudUi()
     }
 
     override fun onCatStateChanged(
@@ -723,8 +960,9 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
     override fun onRoomChanged(newRoom: RoomType) {
         tvCatStatus.text = "${newRoom.icon} ${gameView.catState.icon}"
-        val isBath = newRoom == RoomType.BATH_ROOM
-        btnExitBathroom.visibility = if (isBath) View.VISIBLE else View.GONE
+        val isSubRoom = newRoom != RoomType.LIVING_ROOM
+        btnExitBathroom.visibility = if (isSubRoom) View.VISIBLE else View.GONE
+        updateQuestHudUi()
         savePlayerStateToDatabase()
     }
 
@@ -756,6 +994,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     override fun onItemPlacedInRoom(item: PlacedItem) {
         val insertedId = dbHelper.insertPlacedItem(item.room, item.type, item.u, item.v, item.flipped, item.sizePercent)
         item.uid = insertedId
+        updateQuestHudUi()
         savePlayerStateToDatabase()
     }
 
@@ -774,5 +1013,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         val newQty = (bagInventory[item.type] ?: 0) + 1
         bagInventory[item.type] = newQty
         dbHelper.saveBagItemQuantity(item.type, newQty)
+        updateQuestHudUi()
     }
 }

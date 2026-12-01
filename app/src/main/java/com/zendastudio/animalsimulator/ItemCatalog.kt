@@ -976,7 +976,7 @@ class ItemPreviewView @JvmOverloads constructor(
         }
 
     private val bgCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#26FFE0B2")
+        color = Color.parseColor("#66C8EFE4")
         style = Paint.Style.FILL
     }
 

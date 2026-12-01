@@ -19,6 +19,7 @@ import kotlin.math.min
  */
 enum class CatFurColor(
     val id: String,
+    val title: String,
     val icon: String,
     val price: Int,
     val previewHex: String,
@@ -26,6 +27,7 @@ enum class CatFurColor(
 ) {
     ORANGE(
         "orange",
+        "Cam Ấm Áp",
         "🧡",
         0,
         "#FF9800",
@@ -33,6 +35,7 @@ enum class CatFurColor(
     ),
     BRITISH_GRAY(
         "british_gray",
+        "Xám Anh Quốc",
         "🩶",
         80,
         "#90A4AE",
@@ -45,6 +48,7 @@ enum class CatFurColor(
     ),
     SAKURA_PINK(
         "sakura_pink",
+        "Hồng Anh Đào",
         "🩷",
         100,
         "#F48FB1",
@@ -57,6 +61,7 @@ enum class CatFurColor(
     ),
     GOLDEN_SUN(
         "golden_sun",
+        "Vàng Nắng Mai",
         "💛",
         90,
         "#FFD54F",
@@ -69,6 +74,7 @@ enum class CatFurColor(
     ),
     SKY_BLUE(
         "sky_blue",
+        "Xanh Da Trời",
         "🩵",
         120,
         "#4FC3F7",
@@ -81,6 +87,7 @@ enum class CatFurColor(
     ),
     CREAM_WHITE(
         "cream_white",
+        "Trắng Kem Sữa",
         "🤍",
         110,
         "#FFF8E1",
@@ -93,6 +100,7 @@ enum class CatFurColor(
     ),
     LAVENDER_PURPLE(
         "lavender_purple",
+        "Tím Oải Hương",
         "💜",
         130,
         "#B39DDB",
@@ -520,7 +528,7 @@ class FashionPreviewView @JvmOverloads constructor(
         }
 
     private val bgCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#26FFE0B2")
+        color = Color.parseColor("#66C8EFE4")
         style = Paint.Style.FILL
     }
     private val swatchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

@@ -961,14 +961,18 @@ class LivingRoomGameView @JvmOverloads constructor(
         if (!isEditMode && catRoom == currentRoom && hungerLevel >= 18 && foodStock.bowls.isEmpty()) {
             val x = uToWorldX(catU)
             val y = vToWorldY(catV) - roomRect.width() * (if (nearCat()) .25f else .18f)
-            menuPaint.textSize = roomRect.width()*.021f
-            val msg = "Hết đồ ăn rồi!"
-            val w = menuPaint.measureText(msg)*.6f
+            menuPaint.isFakeBoldText = true
+            menuPaint.textSize = roomRect.width() * .020f
+            val msg = "🍲 Hết đồ ăn rồi!"
+            val w = menuPaint.measureText(msg) * .62f
             val h = menuPaint.textSize
-            menuPaint.color = 0xffffedca.toInt()
-            canvas.drawRoundRect(x-w,y-h,x+w,y+h*.4f,h*.45f,h*.45f,menuPaint)
-            menuPaint.color = 0xff664322.toInt()
-            canvas.drawText(msg,x,y,menuPaint)
+            val pad = roomRect.width() * .003f
+            menuPaint.color = Color.WHITE
+            canvas.drawRoundRect(x - w - pad, y - h - pad, x + w + pad, y + h * .45f + pad, h * .6f, h * .6f, menuPaint)
+            menuPaint.color = 0xffe0f7f1.toInt()
+            canvas.drawRoundRect(x - w, y - h, x + w, y + h * .45f, h * .55f, h * .55f, menuPaint)
+            menuPaint.color = 0xff14423a.toInt()
+            canvas.drawText(msg, x, y, menuPaint)
         }
 
         canvas.restore()
@@ -1126,16 +1130,23 @@ class LivingRoomGameView @JvmOverloads constructor(
     private fun updatePlayer(dt: Float) {
         val destU = walkTargetU ?: playerU
         val destV = walkTargetV ?: playerV
-        val du = destU-playerU
-        val dv = destV-playerV
-        val distance = hypot(du,dv)
-        val speed = .1625f*dt
-        val scale = if (distance > .001f) min(1f,speed/distance) else 0f
-        val dx = if (joyStrength > .05f) joyDx*speed else du*scale
-        val dy = if (joyStrength > .05f) joyDy*speed else dv*scale
+        val du = destU - playerU
+        val dv = destV - playerV
+        val distance = hypot(du, dv)
+        val minDim = min(width, height).toFloat()
+        val roomSpan = roomRect.width().coerceAtLeast(1f)
+        // Exact same pixel/sec movement speed as FarmScreen!
+        val speed = if (minDim > 0f) {
+            (FarmerAnimator.UNIFIED_SCREEN_SPEED * minDim / roomSpan) * dt
+        } else {
+            0.29f * dt
+        }
+        val scale = if (distance > .001f) min(1f, speed / distance) else 0f
+        val dx = if (joyStrength > .05f) joyDx * speed else du * scale
+        val dy = if (joyStrength > .05f) joyDy * speed else dv * scale
         if (distance <= speed) { walkTargetU = null; walkTargetV = null }
         if (dx == 0f && dy == 0f) return
-        val point = clampToPolygon(playerU+dx,playerV+dy,currentSafePolygon())
+        val point = clampToPolygon(playerU + dx, playerV + dy, currentSafePolygon())
         playerU = point.x; playerV = point.y
         if (abs(dx) > .0001f) playerLeft = dx < 0f
         checkDoorwayTrigger()
@@ -1307,20 +1318,21 @@ class LivingRoomGameView @JvmOverloads constructor(
         if (!nearCat()) return
         val x = uToWorldX(catU); val y = vToWorldY(catV)
         val unit = roomRect.width()
-        val w = unit*.092f; val h = unit*.043f
+        val w = unit * .096f; val h = unit * .044f
+        menuPaint.isFakeBoldText = true
         for (i in petActions.indices) {
-            val cx = x + (i-1)*unit*.105f
-            val cy = y-unit*(if (i==1) .205f else .163f)
+            val cx = x + (i - 1) * unit * .108f
+            val cy = y - unit * (if (i == 1) .205f else .163f)
             val bounds = actionBounds[i]
-            bounds.set(cx-w/2,cy-h/2,cx+w/2,cy+h/2)
-            menuPaint.color = 0xff885635.toInt()
-            canvas.drawRoundRect(bounds,h/2,h/2,menuPaint)
-            bounds.inset(unit*.002f,unit*.002f)
-            menuPaint.color = 0xffffebbd.toInt()
-            canvas.drawRoundRect(bounds,h/2,h/2,menuPaint)
-            menuPaint.color = 0xff51351e.toInt()
-            menuPaint.textSize = unit*.018f
-            canvas.drawText(if (carried && i==0) "Thả mèo" else petActions[i],cx,cy-menuPaint.ascent()/2-menuPaint.descent()/2,menuPaint)
+            bounds.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
+            menuPaint.color = Color.WHITE
+            canvas.drawRoundRect(bounds, h / 2, h / 2, menuPaint)
+            bounds.inset(unit * .003f, unit * .003f)
+            menuPaint.color = 0xffdff7f0.toInt()
+            canvas.drawRoundRect(bounds, h / 2, h / 2, menuPaint)
+            menuPaint.color = 0xff14423a.toInt()
+            menuPaint.textSize = unit * .018f
+            canvas.drawText(if (carried && i == 0) "Thả mèo" else petActions[i], cx, cy - menuPaint.ascent() / 2 - menuPaint.descent() / 2, menuPaint)
         }
     }
 

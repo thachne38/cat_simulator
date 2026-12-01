@@ -11,6 +11,17 @@ import kotlin.math.floor
 
 /** Feet stay anchored; only distance actually travelled advances the gait. */
 internal class FarmerAnimator(resources: Resources, avatar: Int, private val idle: Bitmap) {
+    companion object {
+        /** Unified player movement speed in fractions of min(screenWidth, screenHeight) per second. */
+        const val UNIFIED_SCREEN_SPEED = 0.28f
+
+        /** Unified joystick placement (~2.8–3cm from bottom-left corner, clear of side menus). */
+        const val JOYSTICK_SIZE_DP = 128
+        const val JOYSTICK_MARGIN_LEFT_LAND_DP = 78
+        const val JOYSTICK_MARGIN_BOTTOM_LAND_DP = 38
+        const val JOYSTICK_MARGIN_LEFT_PORT_DP = 42
+        const val JOYSTICK_MARGIN_BOTTOM_PORT_DP = 46
+    }
     private val female = avatar == R.drawable.farmer_female
     private val sheet = BitmapFactory.decodeResource(resources,
         if (female) R.drawable.farmer_female_motion else R.drawable.farmer_male_motion,

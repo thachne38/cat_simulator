@@ -8,7 +8,7 @@
     android:background="#F5EFE6"
     tools:context=".MainActivity">
 
-    <!-- Center 2D Room Game Canvas (Living Room / Bedroom / Bathroom) -->
+    <!-- Center 2D Room Game Canvas -->
     <com.zendastudio.animalsimulator.LivingRoomGameView
         android:id="@+id/gameView"
         android:layout_width="0dp"
@@ -18,7 +18,7 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
-    <!-- Top-Left: Icon-Only Gold Pill & Room/Cat Icon Pill -->
+    <!-- Top-Left: Gold Pill, Room/Cat Pill & Level/Story Pill -->
     <LinearLayout
         android:id="@+id/topHudBar"
         android:layout_width="wrap_content"
@@ -30,7 +30,6 @@
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Gold Pill -->
         <LinearLayout
             android:id="@+id/btnGoldPill"
             android:layout_width="wrap_content"
@@ -52,7 +51,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Current Room & Cat Quick Icon Pill -->
         <LinearLayout
             android:id="@+id/btnCatStatusPill"
             android:layout_width="wrap_content"
@@ -75,7 +73,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Level & Story Progress Pill -->
         <LinearLayout
             android:id="@+id/btnQuestPill"
             android:layout_width="wrap_content"
@@ -98,7 +95,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Exit Sub-Room button (Visible when inside Bathroom / Dining / Sunroom) -->
         <TextView
             android:id="@+id/btnExitBathroom"
             android:layout_width="44dp"
@@ -114,7 +110,7 @@
             android:visibility="gone" />
     </LinearLayout>
 
-    <!-- Top-Right: Icon-Only Zoom Controls & Rotate -->
+    <!-- Top-Right: Zoom Controls & Rotate -->
     <LinearLayout
         android:id="@+id/topRightBar"
         android:layout_width="wrap_content"
@@ -179,7 +175,7 @@
             android:textSize="16sp" />
     </LinearLayout>
 
-    <!-- LEFT BORDER: ICON-ONLY GAME BUTTONS (🎒 Bag, 👕 Cat Wardrobe/Color, 🪑 Place/Edit, 📐 Floor Border) -->
+    <!-- Left Side Menu -->
     <LinearLayout
         android:id="@+id/leftSideMenu"
         android:layout_width="wrap_content"
@@ -242,7 +238,7 @@
             android:textSize="18sp" />
     </LinearLayout>
 
-    <!-- RIGHT BORDER: ONLY SHOPPING ICON -->
+    <!-- Right Side Menu -->
     <LinearLayout
         android:id="@+id/rightSideMenu"
         android:layout_width="wrap_content"
@@ -264,6 +260,7 @@
             android:text="🛒"
             android:textColor="#FFD54F"
             android:textSize="22sp" />
+
         <TextView
             android:id="@+id/btnFarm"
             android:layout_width="54dp"
@@ -293,25 +290,25 @@
             android:textSize="21sp" />
     </LinearLayout>
 
-    <!-- BOTTOM-LEFT: Clean 360 Degree Virtual Joystick -->
+    <!-- Bottom-Left: 360 Degree Virtual Joystick (~3cm from bottom-left corner) -->
     <com.zendastudio.animalsimulator.Joystick360View
         android:id="@+id/joystick360"
-        android:layout_width="132dp"
-        android:layout_height="132dp"
-        android:layout_marginStart="12dp"
-        android:layout_marginBottom="12dp"
+        android:layout_width="128dp"
+        android:layout_height="128dp"
+        android:layout_marginStart="78dp"
+        android:layout_marginBottom="38dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent" />
 
-    <!-- POPUP CARD WHEN TAPPING ON THE CAT: Icon-based Độ bẩn, Sức khỏe, Độ đói + Nút Phòng tắm (🚿) & Tủ đồ mèo (👕) -->
+    <!-- MINT POPUP CARD: CAT INFO -->
     <LinearLayout
         android:id="@+id/cardCatInfo"
-        android:layout_width="270dp"
+        android:layout_width="320dp"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_cat_info_card"
-        android:elevation="12dp"
+        android:elevation="14dp"
         android:orientation="vertical"
-        android:padding="14dp"
+        android:padding="16dp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
@@ -325,34 +322,54 @@
             android:orientation="horizontal">
 
             <ImageView
-                android:layout_width="40dp"
-                android:layout_height="40dp"
+                android:id="@+id/ivCatInfoAvatar"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:background="@drawable/bg_grid_item_card"
                 android:contentDescription="Cat Avatar"
+                android:padding="4dp"
                 android:src="@drawable/cat_sits_still" />
 
-            <View
+            <LinearLayout
                 android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
+                android:layout_height="wrap_content"
+                android:layout_marginStart="10dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
 
-            <!-- Nút Mặc đồ & Đổi màu mèo -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Bé Mèo Cưng"
+                    android:textColor="#14423A"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvCatInfoColorName"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="🧡 Cam Ấm Áp"
+                    android:textColor="#45736A"
+                    android:textSize="12sp" />
+            </LinearLayout>
+
             <TextView
                 android:id="@+id/btnInfoOpenWardrobe"
-                android:layout_width="44dp"
-                android:layout_height="34dp"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
                 android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_side_icon_btn"
+                android:background="@drawable/bg_mint_icon_btn"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
                 android:text="👕"
                 android:textSize="16sp" />
 
-            <!-- Nút vào Phòng tắm từ màn thông tin -->
             <TextView
                 android:id="@+id/btnInfoGoBathRoom"
-                android:layout_width="44dp"
-                android:layout_height="34dp"
+                android:layout_width="40dp"
+                android:layout_height="36dp"
                 android:layout_marginEnd="6dp"
                 android:background="@drawable/bg_tab_selected"
                 android:clickable="true"
@@ -363,42 +380,52 @@
 
             <TextView
                 android:id="@+id/btnCloseCatInfo"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="@drawable/bg_side_icon_btn"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_mint_icon_btn"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="✖"
-                android:textColor="#FFF8E1"
+                android:text="✕"
+                android:textColor="#14423A"
                 android:textSize="14sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 1. Độ bẩn (🛁) -->
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="1.5dp"
+            android:layout_marginVertical="10dp"
+            android:background="#99FFFFFF" />
+
+        <!-- 1. Độ bẩn -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_grid_item_card"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="7dp">
 
             <TextView
-                android:layout_width="28dp"
+                android:layout_width="76dp"
                 android:layout_height="wrap_content"
-                android:text="🛁"
-                android:textSize="18sp" />
+                android:text="🛁 Độ bẩn"
+                android:textColor="#14423A"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
 
             <ProgressBar
                 android:id="@+id/pbDirtiness"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="0dp"
-                android:layout_height="12dp"
+                android:layout_height="10dp"
                 android:layout_marginHorizontal="8dp"
                 android:layout_weight="1"
                 android:max="100"
                 android:progress="28"
-                android:progressTint="#4FC3F7" />
+                android:progressTint="#29B6F6" />
 
             <TextView
                 android:id="@+id/tvInfoDirtiness"
@@ -406,35 +433,40 @@
                 android:layout_height="wrap_content"
                 android:gravity="end"
                 android:text="28%"
-                android:textColor="#4FC3F7"
-                android:textSize="12sp"
+                android:textColor="#0277BD"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 2. Sức khỏe (❤️) -->
+        <!-- 2. Sức khỏe -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="7dp"
+            android:background="@drawable/bg_grid_item_card"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="7dp">
 
             <TextView
-                android:layout_width="28dp"
+                android:layout_width="76dp"
                 android:layout_height="wrap_content"
-                android:text="❤️"
-                android:textSize="18sp" />
+                android:text="❤️ Sức khỏe"
+                android:textColor="#14423A"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
 
             <ProgressBar
                 android:id="@+id/pbHealth"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="0dp"
-                android:layout_height="12dp"
+                android:layout_height="10dp"
                 android:layout_marginHorizontal="8dp"
                 android:layout_weight="1"
                 android:max="100"
                 android:progress="94"
-                android:progressTint="#81C784" />
+                android:progressTint="#43A047" />
 
             <TextView
                 android:id="@+id/tvInfoHealth"
@@ -442,35 +474,40 @@
                 android:layout_height="wrap_content"
                 android:gravity="end"
                 android:text="94%"
-                android:textColor="#81C784"
-                android:textSize="12sp"
+                android:textColor="#2E7D32"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 3. Độ đói (🍲) -->
+        <!-- 3. Độ đói -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
+            android:layout_marginTop="7dp"
+            android:background="@drawable/bg_grid_item_card"
             android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="7dp">
 
             <TextView
-                android:layout_width="28dp"
+                android:layout_width="76dp"
                 android:layout_height="wrap_content"
-                android:text="🍲"
-                android:textSize="18sp" />
+                android:text="🍲 Cơn đói"
+                android:textColor="#14423A"
+                android:textSize="12.5sp"
+                android:textStyle="bold" />
 
             <ProgressBar
                 android:id="@+id/pbHunger"
                 style="?android:attr/progressBarStyleHorizontal"
                 android:layout_width="0dp"
-                android:layout_height="12dp"
+                android:layout_height="10dp"
                 android:layout_marginHorizontal="8dp"
                 android:layout_weight="1"
                 android:max="100"
                 android:progress="25"
-                android:progressTint="#FFB74D" />
+                android:progressTint="#FB8C00" />
 
             <TextView
                 android:id="@+id/tvInfoHunger"
@@ -478,30 +515,30 @@
                 android:layout_height="wrap_content"
                 android:gravity="end"
                 android:text="25%"
-                android:textColor="#FFB74D"
-                android:textSize="12sp"
+                android:textColor="#E65100"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
     </LinearLayout>
 
-    <!-- VISUAL ICON-ONLY TABBED GRID MODAL (Used for Shopping 🛒, Bag 🎒, and Cat Fashion Wardrobe 👕) -->
+    <!-- MINT MODAL: SHOPPING, BAG & CAT FASHION WARDROBE -->
     <LinearLayout
         android:id="@+id/cardShopModal"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginHorizontal="72dp"
-        android:layout_marginVertical="18dp"
+        android:layout_marginHorizontal="64dp"
+        android:layout_marginVertical="16dp"
         android:background="@drawable/bg_cat_info_card"
         android:elevation="16dp"
         android:orientation="vertical"
-        android:padding="12dp"
+        android:padding="16dp"
         android:visibility="gone"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <!-- Modal Header (Icon + Gold + Close) -->
+        <!-- Modal Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -513,97 +550,113 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="🛒"
-                android:textColor="#FFD54F"
-                android:textSize="22sp"
+                android:text="🛒 Cửa Hàng Nội Thất"
+                android:textColor="#14423A"
+                android:textSize="18.5sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tvShopModalGold"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="12dp"
-                android:background="@drawable/bg_hud_pill"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/bg_mint_gold_pill"
                 android:paddingHorizontal="12dp"
                 android:paddingVertical="5dp"
                 android:text="🪙 600"
-                android:textColor="#FFD54F"
+                android:textColor="#8A520F"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/btnCloseShopModal"
-                android:layout_width="34dp"
-                android:layout_height="34dp"
-                android:background="@drawable/bg_side_icon_btn"
+                android:layout_width="36dp"
+                android:layout_height="36dp"
+                android:background="@drawable/bg_mint_icon_btn"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="✖"
-                android:textColor="#FFF8E1"
-                android:textSize="14sp"
+                android:text="✕"
+                android:textColor="#14423A"
+                android:textSize="15sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- 4 Icon-Only Category Tabs Row -->
+        <!-- 4 Category Tabs Row -->
         <LinearLayout
             android:id="@+id/layoutShopTabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
+            android:layout_marginTop="10dp"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/tabCatToys"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:layout_marginEnd="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_tab_selected"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="🐾"
-                android:textSize="18sp" />
+                android:minHeight="40dp"
+                android:paddingVertical="6dp"
+                android:text="🐾 Đồ mèo"
+                android:textColor="#FFFFFF"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tabPlants"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_tab_unselected"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="🪴"
-                android:textSize="18sp" />
+                android:minHeight="40dp"
+                android:paddingVertical="6dp"
+                android:text="🪴 Cây xanh"
+                android:textColor="#14423A"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tabElectronics"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:layout_marginHorizontal="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_tab_unselected"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="📺"
-                android:textSize="18sp" />
+                android:minHeight="40dp"
+                android:paddingVertical="6dp"
+                android:text="📺 Điện tử"
+                android:textColor="#14423A"
+                android:textSize="13sp"
+                android:textStyle="bold" />
 
             <TextView
                 android:id="@+id/tabHousehold"
                 android:layout_width="0dp"
-                android:layout_height="38dp"
+                android:layout_height="wrap_content"
                 android:layout_marginStart="4dp"
                 android:layout_weight="1"
                 android:background="@drawable/bg_tab_unselected"
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center"
-                android:text="🛋️"
-                android:textSize="18sp" />
+                android:minHeight="40dp"
+                android:paddingVertical="6dp"
+                android:text="🛋️ Gia dụng"
+                android:textColor="#14423A"
+                android:textSize="13sp"
+                android:textStyle="bold" />
         </LinearLayout>
 
         <!-- Visual Grid of Items -->
@@ -613,19 +666,22 @@
             android:layout_height="0dp"
             android:layout_marginTop="10dp"
             android:layout_weight="1"
+            android:clipToPadding="false"
             android:horizontalSpacing="10dp"
             android:numColumns="4"
+            android:paddingBottom="10dp"
             android:stretchMode="columnWidth"
             android:verticalSpacing="10dp" />
     </LinearLayout>
 
-    <!-- BOTTOM-CENTER: Icon-Only Furniture Placement Mode Toolbar -->
+    <!-- Bottom-Center: Furniture Placement Mode Toolbar -->
     <LinearLayout
         android:id="@+id/layoutPlacementBar"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_marginBottom="16dp"
         android:background="@drawable/bg_edit_banner"
+        android:elevation="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingHorizontal="12dp"
@@ -637,73 +693,146 @@
 
         <TextView
             android:id="@+id/btnItemSmaller"
-            android:layout_width="48dp"
-            android:layout_height="44dp"
+            android:layout_width="46dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_mint_icon_btn"
+            android:clickable="true"
+            android:contentDescription="Thu nhỏ đồ vật"
+            android:focusable="true"
             android:gravity="center"
             android:text="−"
-            android:textColor="#FFF8E1"
+            android:textColor="#14423A"
             android:textSize="20sp"
-            android:background="@drawable/bg_side_icon_btn"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="Thu nhỏ đồ vật" />
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/itemSizeLabel"
-            android:layout_width="48dp"
-            android:layout_height="44dp"
+            android:layout_width="52dp"
+            android:layout_height="42dp"
             android:gravity="center"
             android:text="100%"
-            android:textColor="#FFF8E1"
-            android:textSize="14sp" />
+            android:textColor="#14423A"
+            android:textSize="13.5sp"
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnItemLarger"
-            android:layout_width="48dp"
-            android:layout_height="44dp"
+            android:layout_width="46dp"
+            android:layout_height="42dp"
+            android:background="@drawable/bg_mint_icon_btn"
+            android:clickable="true"
+            android:contentDescription="Phóng to đồ vật"
+            android:focusable="true"
             android:gravity="center"
             android:text="＋"
-            android:textColor="#FFF8E1"
+            android:textColor="#14423A"
             android:textSize="20sp"
-            android:background="@drawable/bg_side_icon_btn"
-            android:clickable="true"
-            android:focusable="true"
-            android:contentDescription="Phóng to đồ vật" />
+            android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnRotateItem"
-            android:layout_width="48dp"
-            android:layout_height="40dp"
-            android:background="@drawable/bg_side_icon_btn"
+            android:layout_width="46dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_mint_icon_btn"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:text="🔄"
-            android:textSize="18sp" />
+            android:textSize="17sp" />
 
         <TextView
             android:id="@+id/btnStoreItem"
-            android:layout_width="48dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="10dp"
-            android:background="@drawable/bg_side_icon_btn"
+            android:layout_width="46dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_mint_icon_btn"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:text="📥"
-            android:textSize="18sp" />
+            android:textSize="17sp" />
 
         <TextView
             android:id="@+id/btnDoneEdit"
-            android:layout_width="48dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="10dp"
-            android:background="@drawable/bg_side_icon_btn"
+            android:layout_width="46dp"
+            android:layout_height="42dp"
+            android:layout_marginStart="8dp"
+            android:background="@drawable/bg_tab_selected"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:text="✅"
-            android:textSize="18sp" />
+            android:textSize="17sp" />
     </LinearLayout>
+
+    <!-- WELCOME SPLASH OVERLAY: Centered Logo + Cat Home Simulator -> Fades Out Smoothly -->
+    <FrameLayout
+        android:id="@+id/splashOverlay"
+        android:layout_width="0dp"
+        android:layout_height="0dp"
+        android:background="@drawable/bg_splash_screen"
+        android:clickable="true"
+        android:elevation="32dp"
+        android:focusable="true"
+        android:visibility="gone"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent">
+
+        <LinearLayout
+            android:id="@+id/splashContentGroup"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:padding="20dp">
+
+            <FrameLayout
+                android:layout_width="164dp"
+                android:layout_height="164dp"
+                android:background="@drawable/bg_splash_logo_frame"
+                android:elevation="10dp"
+                android:padding="7dp">
+
+                <ImageView
+                    android:id="@+id/ivSplashLogo"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:contentDescription="@string/app_name"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/logo_clean" />
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvSplashTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:letterSpacing="0.03"
+                android:shadowColor="#FFFFFF"
+                android:shadowDx="0"
+                android:shadowDy="2"
+                android:shadowRadius="4"
+                android:text="@string/app_name"
+                android:textColor="#14423A"
+                android:textSize="27sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_grid_item_card"
+                android:paddingHorizontal="16dp"
+                android:paddingVertical="5dp"
+                android:text="🐾 Ngôi Nhà Mèo &amp; Nông Trại Ấm Áp 🌾"
+                android:textColor="#3B6E64"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+    </FrameLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>

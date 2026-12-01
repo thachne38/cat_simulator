@@ -40,11 +40,12 @@ class FarmScreen(
         scene = Field(context)
         addView(scene)
         hint = TextView(context).apply {
-            setTextColor(Color.WHITE)
-            setBackgroundColor(0xdb50351f.toInt())
+            setTextColor(MintUi.TEXT_PRIMARY)
+            background = MintUi.cardDrawable(context, 0xF2ECFCF8.toInt(), Color.WHITE, 18f, 2f)
             gravity = Gravity.CENTER
-            setPadding(20, 6, 20, 6)
+            setPadding(MintUi.dp(context, 16f), MintUi.dp(context, 6f), MintUi.dp(context, 16f), MintUi.dp(context, 6f))
             textSize = 13f
+            setTypeface(null, Typeface.BOLD)
             visibility = View.GONE
         }
         addView(hint, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
@@ -64,20 +65,23 @@ class FarmScreen(
         addView(stick)
         action = button("") { scene.interact() }
         addView(action, LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply {
-            bottomMargin = (context.resources.displayMetrics.density * 30).toInt()
+            bottomMargin = (context.resources.displayMetrics.density * 74).toInt()
         })
         notice("Chạm luống đất, Giếng nước 🪣, Ao cá 🎣 hoặc Bảng đơn 📋 để di chuyển!")
         scene.updateAction()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        val side = minOf(dp(134), (h * .32f).toInt())
+        val isLandscape = w >= h
+        val side = dp(FarmerAnimator.JOYSTICK_SIZE_DP)
         (stick.layoutParams as LayoutParams).apply {
             width = side
             height = side
-            gravity = Gravity.BOTTOM or Gravity.LEFT
-            bottomMargin = (h * .18f).toInt()
+            gravity = Gravity.BOTTOM or Gravity.START
+            marginStart = dp(if (isLandscape) FarmerAnimator.JOYSTICK_MARGIN_LEFT_LAND_DP else FarmerAnimator.JOYSTICK_MARGIN_LEFT_PORT_DP)
+            bottomMargin = dp(if (isLandscape) FarmerAnimator.JOYSTICK_MARGIN_BOTTOM_LAND_DP else FarmerAnimator.JOYSTICK_MARGIN_BOTTOM_PORT_DP)
         }
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
@@ -91,35 +95,46 @@ class FarmScreen(
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).roundToInt()
 
-    private fun surface(fill: Int) = GradientDrawable().apply {
+    private fun surface(fill: Int, radiusDp: Int = 20, strokeColor: Int = Color.WHITE) = GradientDrawable().apply {
         setColor(fill)
-        cornerRadius = dp(18).toFloat()
-        setStroke(dp(2), 0xff94673e.toInt())
+        cornerRadius = dp(radiusDp).toFloat()
+        setStroke(dp(2), strokeColor)
     }
 
-    private fun button(label: String, tint: Int = 0xffbfe396.toInt(), click: () -> Unit) =
-        Button(context).apply {
-            text = label
-            isAllCaps = false
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(0xff49341d.toInt())
-            backgroundTintList = null
-            val colors = StateListDrawable().apply {
-                addState(intArrayOf(-android.R.attr.state_enabled), surface(0xffd3c8af.toInt()))
-                addState(intArrayOf(), surface(tint))
-            }
-            background = RippleDrawable(ColorStateList.valueOf(0x335c4630), colors, null)
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-            setOnClickListener { click() }
+    private fun button(
+        label: String,
+        tint: Int = MintUi.MINT_PRIMARY,
+        textColor: Int = if (tint == MintUi.MINT_PRIMARY) Color.WHITE else MintUi.TEXT_PRIMARY,
+        click: () -> Unit
+    ) = Button(context).apply {
+        text = label
+        isAllCaps = false
+        setTypeface(null, Typeface.BOLD)
+        val states = arrayOf(intArrayOf(-android.R.attr.state_enabled), intArrayOf())
+        setTextColor(ColorStateList(states, intArrayOf(0xff7d9e97.toInt(), textColor)))
+        backgroundTintList = null
+        val colors = StateListDrawable().apply {
+            addState(intArrayOf(-android.R.attr.state_enabled), surface(0xffd9eae5.toInt(), 18))
+            addState(intArrayOf(), surface(tint, 18))
         }
-
-    private fun line(value: String, sizeSp: Float = 15f, bold: Boolean = false) = TextView(context).apply {
-        text = value
-        textSize = sizeSp
-        if (bold) setTypeface(null, Typeface.BOLD)
-        setTextColor(0xff55341e.toInt())
-        setPadding(dp(4), dp(4), dp(4), dp(4))
+        background = RippleDrawable(ColorStateList.valueOf(0x3314423a), colors, null)
+        minWidth = 0
+        minimumWidth = 0
+        minHeight = dp(42)
+        minimumHeight = dp(42)
+        setPadding(dp(12), dp(8), dp(12), dp(9))
+        setOnClickListener { click() }
     }
+
+    private fun line(value: String, sizeSp: Float = 14.5f, bold: Boolean = false, secondary: Boolean = false) =
+        TextView(context).apply {
+            text = value
+            textSize = sizeSp
+            if (bold) setTypeface(null, Typeface.BOLD)
+            setTextColor(if (secondary) MintUi.TEXT_SECONDARY else MintUi.TEXT_PRIMARY)
+            setLineSpacing(0f, 1.18f)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+        }
 
     fun back() {
         val parent = parentPanel
@@ -145,45 +160,76 @@ class FarmScreen(
         scene.tx = scene.farmerX
         scene.ty = scene.farmerY
         val shade = FrameLayout(context).apply {
-            setBackgroundColor(0x77503927)
+            setBackgroundColor(0x780F2C27)
             setOnClickListener { closePanel() }
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             isClickable = true
-            setPadding(dp(14), dp(10), dp(14), dp(14))
-            background = surface(0xffffefcf.toInt())
+            clipChildren = false
+            clipToPadding = false
+            elevation = dp(12).toFloat()
+            setPadding(dp(16), dp(12), dp(16), dp(16))
+            background = MintUi.popupDrawable(context, 26f)
         }
         val heading = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
         heading.addView(
-            line(title, 19f, bold = true),
+            line(title, 18.5f, bold = true),
             LinearLayout.LayoutParams(0, -2, 1f)
         )
-        heading.addView(button(if (parent == null) "✕" else "❮", 0xfff5c98c.toInt()) { back() }.apply {
-            contentDescription = if (parent == null) "Đóng" else "Quay lại"
-        })
+        heading.addView(
+            button(if (parent == null) "✕" else "❮", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) { back() }.apply {
+                contentDescription = if (parent == null) "Đóng" else "Quay lại"
+            }
+        )
         card.addView(heading)
-        val rows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val maxW = if (wide) dp(520) else dp(440)
-        card.addView(ScrollView(context).apply { addView(rows) }, LinearLayout.LayoutParams(-1, -2))
+        card.addView(View(context).apply { setBackgroundColor(0x99FFFFFF.toInt()) }, LinearLayout.LayoutParams(-1, dp(2)).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        })
+        val rows = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            clipToPadding = false
+            setPadding(dp(2), dp(2), dp(2), dp(10))
+        }
+        val maxW = if (wide) dp(530) else dp(450)
+        val screenH = height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val maxScrollH = (screenH * 0.84f - dp(108)).roundToInt().coerceAtLeast(dp(105))
+        val scroll = object : ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(maxScrollH, MeasureSpec.AT_MOST))
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            addView(rows)
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(-1, -2))
         shade.addView(card, LayoutParams(minOf(width - dp(24), maxW), -2, Gravity.CENTER))
+        card.alpha = 0f
+        card.scaleX = 0.91f
+        card.scaleY = 0.91f
+        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(170L).start()
         panel = shade
         addView(shade, LayoutParams(-1, -1))
         return rows
     }
 
-    private data class Tile(val label: String, val name: String, val tint: Int = 0xffffdc9a.toInt(), val open: () -> Unit)
+    private data class Tile(val label: String, val name: String, val tint: Int = MintUi.CARD_WHITE, val open: () -> Unit)
 
     private fun grid(rows: LinearLayout, tiles: List<Tile>) {
         tiles.chunked(3).forEach { group ->
             val row = LinearLayout(context)
             group.forEach { tile ->
-                val cell = button(tile.label, tile.tint, tile.open).apply {
-                    textSize = 18f
+                val cell = button(tile.label, tile.tint, MintUi.TEXT_PRIMARY, tile.open).apply {
+                    textSize = 14f
+                    minHeight = dp(68)
+                    minimumHeight = dp(68)
+                    setPadding(dp(6), dp(8), dp(6), dp(9))
                     contentDescription = tile.name
                 }
-                row.addView(cell, LinearLayout.LayoutParams(0, dp(66), 1f).apply {
-                    setMargins(dp(3), dp(4), dp(3), dp(4))
+                row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                    setMargins(dp(4), dp(4), dp(4), dp(4))
                 })
             }
             repeat(3 - group.size) { row.addView(Space(context), LinearLayout.LayoutParams(0, 1, 1f)) }
@@ -192,17 +238,18 @@ class FarmScreen(
     }
 
     private fun seeds(index: Int? = null) {
-        val rows = sheet(if (index == null) "🌱 Hạt giống (Cấp ${state.level})" else "🌱 Chọn hạt để gieo")
+        val rows = sheet(if (index == null) "🌱 Hạt Giống (Cấp ${state.level})" else "🌱 Chọn Hạt Để Gieo")
+        rows.addView(MintUi.infoBox(context, "Lên cấp Gắn kết để mở thêm các giống cây quý như Cà chua, Khoai lang, Dâu tây và Bạc hà hoàng gia!"))
         grid(rows, FarmCrop.entries.map { crop ->
             val unlocked = crop.minLevel <= state.level
-            val badge = if (unlocked) "${crop.icon}\n${crop.seedPrice}🪙" else "🔒${crop.icon}\nLv.${crop.minLevel}"
-            Tile(badge, crop.title, if (unlocked) 0xffffdc9a.toInt() else 0xffe0d6c3.toInt()) {
+            val badge = if (unlocked) "${crop.icon} ${crop.title}\n🪙 ${crop.seedPrice}" else "🔒 ${crop.icon}\nLv.${crop.minLevel}"
+            Tile(badge, crop.title, if (unlocked) MintUi.CARD_WHITE else MintUi.CARD_MUTED) {
                 val detail = sheet("${crop.icon} ${crop.title}") { seeds(index) }
-                detail.addView(line("Giá hạt: ${crop.seedPrice} vàng  •  Lớn trong: ${crop.growSeconds}s  •  +${crop.xpReward} XP"))
+                detail.addView(MintUi.infoBox(context, "Giá hạt giống: ${crop.seedPrice} 🪙\nThời gian lớn: ${crop.growSeconds} giây  •  Thu hoạch: +${crop.xpReward} XP"))
                 if (!unlocked) {
-                    detail.addView(line("🔒 Mở khóa khi đạt Cấp độ Gắn kết Lv.${crop.minLevel} (Hiện tại: Lv.${state.level})", bold = true))
+                    detail.addView(line("🔒 Cần đạt Cấp độ Gắn kết Lv.${crop.minLevel} (Hiện tại: Lv.${state.level})", bold = true))
                 } else {
-                    detail.addView(button(if (index == null) "Chọn hạt giống này" else "Gieo ngay") {
+                    detail.addView(button(if (index == null) "🌱 Chọn hạt giống này" else "🌱 Gieo hạt ngay") {
                         closePanel()
                         if (index == null) {
                             scene.queuedSeed = crop
@@ -211,7 +258,10 @@ class FarmScreen(
                             notice(if (onPlant(index, crop)) "Đã gieo ${crop.title}! Nhớ tưới nước 💧 để nhanh lớn." else "Không đủ vàng để mua hạt.")
                             scene.updateAction()
                         }
-                    }.apply { isEnabled = gold() >= crop.seedPrice })
+                    }.apply {
+                        isEnabled = gold() >= crop.seedPrice
+                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                    })
                 }
             }
         })
@@ -219,46 +269,46 @@ class FarmScreen(
 
     private fun inventory() {
         val rows = sheet("🎒 Kho Nông Trại", wide = true)
-        rows.addView(line("⭐ Cấp ${state.level} (${state.xp}/${state.xpForNextLevel()} XP)  •  🪣 Nước tưới: ${state.waterCharges}/${FarmState.MAX_WATER}", 14f, bold = true))
+        rows.addView(MintUi.infoBox(context, "⭐ Cấp ${state.level} (${state.xp}/${state.xpForNextLevel()} XP)   •   🪣 Nước tưới: ${state.waterCharges}/${FarmState.MAX_WATER}   •   🪙 ${gold()} vàng"))
         val cropTiles = FarmCrop.entries.map { crop ->
             val qty = state.produce[crop] ?: 0
-            Tile("${crop.icon} x$qty", crop.title) {
+            Tile("${crop.icon} ×$qty", crop.title, MintUi.CARD_WHITE) {
                 sheet("${crop.icon} ${crop.title}", parent = ::inventory)
-                    .addView(line("Đang có trong kho: $qty\nĐã thu hoạch tổng cộng: ${state.harvestedByCrop[crop] ?: 0}"))
+                    .addView(MintUi.infoBox(context, "Đang có trong kho: $qty\nĐã thu hoạch tổng cộng: ${state.harvestedByCrop[crop] ?: 0}"))
             }
         }
         val fishTiles = PondFish.entries.map { f ->
             val qty = state.fish[f] ?: 0
-            Tile("${f.icon} x$qty", f.title, 0xffcbe8f6.toInt()) {
+            Tile("${f.icon} ×$qty", f.title, 0xFFE3F7F3.toInt()) {
                 sheet("${f.icon} ${f.title}", parent = ::inventory)
-                    .addView(line("Đang có trong kho: $qty\nCâu tại Cầu gỗ Ao Cá (Mở từ Lv.${f.minLevel})"))
+                    .addView(MintUi.infoBox(context, "Đang có trong kho: $qty\nCâu tại Cầu gỗ Ao Cá (Mở từ Lv.${f.minLevel})"))
             }
         }
         val mealTiles = FarmMeal.entries.map { meal ->
             val qty = state.meals[meal] ?: 0
-            Tile("${meal.icon} x$qty", meal.title, 0xfffce0b6.toInt()) {
+            Tile("${meal.icon} ×$qty", meal.title, MintUi.HONEY_BG) {
                 recipe(meal, parent = ::inventory)
             }
         }
-        rows.addView(line("🌾 Nông sản:", 14f, bold = true))
+        rows.addView(line("🌾 Nông sản thu hoạch:", 14f, bold = true))
         grid(rows, cropTiles)
-        rows.addView(line("🐟 Thủy sản câu được:", 14f, bold = true))
+        rows.addView(line("🐟 Thủy sản câu ở Ao Cá:", 14f, bold = true))
         grid(rows, fishTiles)
-        rows.addView(line("🍲 Món ăn đã nấu:", 14f, bold = true))
+        rows.addView(line("🍲 Món ăn đã chế biến:", 14f, bold = true))
         grid(rows, mealTiles)
     }
 
     private fun kitchen() {
         val rows = sheet("🍲 Nhà Bếp Nông Trại", wide = true)
-        rows.addView(line("Chế biến nông sản & cá tươi thành bữa ngon cho mèo hoặc giao Đơn hàng Làng Mèo!", 13f))
+        rows.addView(MintUi.infoBox(context, "Kết hợp nông sản & cá tươi để nấu bữa ngon cho mèo cưng hoặc giao Đơn hàng Làng Mèo!"))
         grid(rows, FarmMeal.entries.map { meal ->
             val unlocked = meal.minLevel <= state.level
             val ready = state.canCook(meal)
-            val label = if (!unlocked) "🔒${meal.icon}\nLv.${meal.minLevel}" else "${meal.icon}\nx${state.meals[meal] ?: 0}"
+            val label = if (!unlocked) "🔒 ${meal.icon}\nLv.${meal.minLevel}" else "${meal.icon}\nKho: ×${state.meals[meal] ?: 0}"
             val tint = when {
-                !unlocked -> 0xffe0d6c3.toInt()
-                ready -> 0xffbfe396.toInt()
-                else -> 0xffffdc9a.toInt()
+                !unlocked -> MintUi.CARD_MUTED
+                ready -> MintUi.CARD_READY
+                else -> MintUi.CARD_WHITE
             }
             Tile(label, meal.title, tint) { recipe(meal) }
         })
@@ -273,41 +323,55 @@ class FarmScreen(
         meal.fishIngredients.forEach { (f, count) ->
             reqParts.add("${f.icon} ${f.title}: ${state.fish[f] ?: 0}/$count")
         }
-        rows.addView(line("Nguyên liệu:  " + reqParts.joinToString("   •   "), 14f, bold = true))
-        rows.addView(line("Dinh dưỡng: -${meal.nutrition} đói  •  +${meal.energy} năng lượng  •  +${meal.happiness} vui vẻ", 13f))
+        rows.addView(
+            MintUi.infoBox(
+                context,
+                "Nguyên liệu cần:  ${reqParts.joinToString("   •   ")}\nDinh dưỡng: -${meal.nutrition} đói  •  +${meal.energy} năng lượng  •  +${meal.happiness} vui vẻ"
+            )
+        )
         if (meal.minLevel > state.level) {
-            rows.addView(line("🔒 Cần đạt Cấp độ Gắn kết Lv.${meal.minLevel} để mở công thức này.", 14f, bold = true))
+            rows.addView(line("🔒 Mở khóa công thức này khi đạt Cấp độ Gắn kết Lv.${meal.minLevel}.", 13.5f, bold = true))
         }
-        rows.addView(line(feedback ?: "Đang có trong kho: ${state.meals[meal] ?: 0} phần"))
-        rows.addView(button("🍳 Nấu 1 phần") {
+        rows.addView(line(feedback ?: "Đang có trong kho: ${state.meals[meal] ?: 0} phần", 14f, bold = feedback != null))
+        rows.addView(button("🍳 Nấu 1 phần ngay") {
             if (state.cook(meal)) {
                 onChanged()
-                recipe(meal, "✅ Đã nấu ${meal.title}! Đem về nhà đổ vào bát hoặc giao đơn hàng.", parent)
+                recipe(meal, "✅ Đã nấu xong 1 ${meal.title}! Về nhà chạm vào bát để cho mèo ăn nhé.", parent)
             }
-        }.apply { isEnabled = state.canCook(meal) })
+        }.apply {
+            isEnabled = state.canCook(meal)
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        })
     }
 
     private fun openOrdersBoard(feedback: String? = null) {
         state.ensureOrdersFilled()
         val rows = sheet("📋 Bảng Đơn Hàng Làng Mèo", wide = true)
-        rows.addView(line("Đã giao: ${state.ordersCompleted} đơn  •  🪙 ${gold()} vàng  •  ⭐ Lv.${state.level} (${state.xp}/${state.xpForNextLevel()} XP)", 13f, bold = true))
+        rows.addView(MintUi.infoBox(context, "Đã giao: ${state.ordersCompleted} đơn   •   🪙 ${gold()} vàng   •   ⭐ Cấp ${state.level} (${state.xp}/${state.xpForNextLevel()} XP)"))
         if (feedback != null) {
-            rows.addView(line(feedback, 14f, bold = true).apply { setTextColor(0xff2e6b27.toInt()) })
+            rows.addView(line(feedback, 13.5f, bold = true))
         }
         state.activeOrders.forEachIndexed { idx, order ->
+            val ready = order.canFulfill(state)
             val box = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(10), dp(8), dp(10), dp(8))
-                background = surface(if (order.canFulfill(state)) 0xffeaf7d5.toInt() else 0xfffff7e5.toInt())
+                setPadding(dp(12), dp(10), dp(12), dp(10))
+                background = MintUi.cardDrawable(
+                    context,
+                    if (ready) MintUi.CARD_READY else MintUi.CARD_WHITE,
+                    if (ready) MintUi.MINT_PRIMARY else Color.WHITE,
+                    18f,
+                    2f
+                )
             }
-            box.addView(line("${order.npcIcon} ${order.npcName}  —  Thưởng: +${order.rewardGold} 🪙  +${order.rewardXp} XP", 14f, bold = true))
-            box.addView(line("“${order.note}”", 12.5f))
+            box.addView(line("${order.npcIcon} ${order.npcName}   •   Thưởng: +${order.rewardGold} 🪙  +${order.rewardXp} XP", 14.5f, bold = true))
+            box.addView(line("“${order.note}”", 12.5f, secondary = true))
             box.addView(line("Cần: ${order.summaryRequirements(state)}", 13.5f, bold = true))
             val btnRow = LinearLayout(context).apply { gravity = Gravity.END }
-            btnRow.addView(button("🔄 Đổi đơn", 0xfff5d7a1.toInt()) {
+            btnRow.addView(button("🔄 Đổi đơn", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
                 StoryProgression.refreshOrder(state, idx)
                 onChanged()
-                openOrdersBoard("Đã làm mới đơn hàng #${idx + 1}.")
+                openOrdersBoard("Đã đổi sang đơn hàng mới #${idx + 1}.")
             })
             btnRow.addView(Space(context), LinearLayout.LayoutParams(dp(8), 1))
             btnRow.addView(button("🚚 Giao hàng") {
@@ -316,66 +380,91 @@ class FarmScreen(
                     onRewardGold(res.goldEarned)
                     onChanged()
                     val lvlMsg = if (res.levelsGained > 0) " 🎉 Lên Cấp ${state.level}!" else ""
-                    openOrdersBoard("✅ Giao thành công cho ${res.order.npcName}: +${res.goldEarned} 🪙, +${res.xpEarned} XP!$lvlMsg")
+                    openOrdersBoard("✅ Đã giao cho ${res.order.npcName}: +${res.goldEarned} 🪙, +${res.xpEarned} XP!$lvlMsg")
                 }
-            }.apply { isEnabled = order.canFulfill(state) })
-            box.addView(btnRow)
-            rows.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            }.apply { isEnabled = ready })
+            box.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+            rows.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         }
     }
 
     private fun openStoryJournal(feedback: String? = null) {
         val rows = sheet("📖 Nhật Ký Làng Mèo • Cấp ${state.level}", wide = true)
-        rows.addView(line("⭐ Kinh nghiệm: ${state.xp} / ${state.xpForNextLevel()} XP   •   📦 Đơn đã giao: ${state.ordersCompleted}", 13.5f, bold = true))
         if (feedback != null) {
-            rows.addView(line(feedback, 14f, bold = true).apply { setTextColor(0xff2e6b27.toInt()) })
+            rows.addView(line(feedback, 14f, bold = true))
         }
         val placed = placedItemsProvider()
         val chapter = StoryProgression.currentChapter(state)
         if (chapter != null) {
-            rows.addView(line("${chapter.icon} ${chapter.title}", 17f, bold = true))
-            rows.addView(line("${chapter.narrator}: “${chapter.storyText}”", 13.5f))
+            rows.addView(line("${chapter.icon} ${chapter.title}", 16.5f, bold = true))
+            rows.addView(MintUi.infoBox(context, "${chapter.narrator}: “${chapter.storyText}”"))
             val goals = chapter.evaluateGoals(state, placed)
             goals.forEach { g ->
-                val mark = if (g.completed) "✅" else "⬜"
-                rows.addView(line("$mark ${g.icon} ${g.description} (${g.current}/${g.target})", 14f, bold = g.completed))
+                MintUi.addActionRowCard(
+                    context = context,
+                    parent = rows,
+                    iconText = g.icon,
+                    titleText = g.description,
+                    trailingBadge = if (g.completed) "✅ ${g.current}/${g.target}" else "${g.current}/${g.target}",
+                    highlighted = g.completed
+                )
             }
-            rows.addView(line("🎁 Phần thưởng chương: ${chapter.rewardLabel}", 13.5f, bold = true))
+            rows.addView(
+                MintUi.infoBox(context, "🎁 Phần thưởng chương: ${chapter.rewardLabel}").apply {
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(MintUi.TEXT_GOLD)
+                    background = MintUi.cardDrawable(context, MintUi.HONEY_BG, Color.WHITE, 16f, 1.8f)
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+                }
+            )
             val claimable = goals.all { it.completed }
-            rows.addView(button(if (claimable) "🎉 Nhận thưởng Chương ${chapter.number}!" else "Đang thực hiện nhiệm vụ...") {
+            rows.addView(button(if (claimable) "🎉 Nhận Thưởng Chương ${chapter.number}!" else "Đang thực hiện nhiệm vụ...") {
                 val claimed = StoryProgression.claimCurrentChapter(state, placed)
                 if (claimed != null) {
                     onClaimChapterReward(claimed)
                     openStoryJournal("🎊 Chúc mừng hoàn thành ${claimed.chapterTitle}! Nhận ${claimed.summaryText}")
                 }
-            }.apply { isEnabled = claimable })
+            }.apply {
+                isEnabled = claimable
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            })
         } else {
             val target = StoryProgression.nextPrestigeTarget(state)
             val canClaim = StoryProgression.canClaimPrestigeChest(state)
             rows.addView(line("👑 Danh hiệu: Chủ Trang Trại Huyền Thoại!", 16f, bold = true))
-            rows.addView(line("Bạn đã hoàn thành trọn vẹn 5 Chương Cốt Truyện! Hãy tiếp tục giao Đơn hàng Làng Mèo để nhận Rương Mùa Vụ định kỳ.", 13.5f))
-            rows.addView(line("📦 Tiến độ Rương Mùa Vụ tiếp theo: ${state.ordersCompleted} / $target đơn", 14f, bold = true))
+            rows.addView(MintUi.infoBox(context, "Bạn đã hoàn thành 5 Chương Cốt Truyện! Giao đủ mỗi 5 Đơn hàng Làng Mèo để mở Rương Mùa Vụ."))
+            MintUi.addActionRowCard(
+                context = context,
+                parent = rows,
+                iconText = "🎁",
+                titleText = "Tiến độ Rương Mùa Vụ tiếp theo",
+                trailingBadge = "${state.ordersCompleted}/$target đơn",
+                highlighted = canClaim
+            )
             rows.addView(button("🎁 Mở Rương Mùa Vụ (+350 🪙 +120 XP)") {
                 val claimed = StoryProgression.claimPrestigeChest(state)
                 if (claimed != null) {
                     onClaimChapterReward(claimed)
                     openStoryJournal("🎉 Đã nhận Rương Mùa Vụ: ${claimed.summaryText}!")
                 }
-            }.apply { isEnabled = canClaim })
+            }.apply {
+                isEnabled = canClaim
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            })
         }
 
         val quickRow = LinearLayout(context).apply { gravity = Gravity.CENTER }
-        quickRow.addView(button("🪣 Đến Giếng", 0xffcbe8f6.toInt()) {
+        quickRow.addView(button("🪣 Tới Giếng", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
             closePanel()
             scene.navigateTo(FarmMap.WELL_X, FarmMap.WELL_Y, "Đang đi đến Giếng đá để múc nước tưới...")
         })
         quickRow.addView(Space(context), LinearLayout.LayoutParams(dp(6), 1))
-        quickRow.addView(button("🎣 Đến Ao Cá", 0xffcbe8f6.toInt()) {
+        quickRow.addView(button("🎣 Tới Ao Cá", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
             closePanel()
             scene.navigateTo(FarmMap.POND_X, FarmMap.POND_Y, "Đang đi ra cầu gỗ Ao Cá...")
         })
         quickRow.addView(Space(context), LinearLayout.LayoutParams(dp(6), 1))
-        quickRow.addView(button("📋 Bảng Đơn", 0xffffdc9a.toInt()) {
+        quickRow.addView(button("📋 Bảng Đơn", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
             openOrdersBoard()
         })
         rows.addView(quickRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
@@ -391,7 +480,7 @@ class FarmScreen(
             R.drawable.farm_toolbar,
             BitmapFactory.Options().apply { inSampleSize = 2 }
         )
-        private val toolbarCenters = intArrayOf(113, 311, 1274, 1429, 1581)
+        private val toolbarCenters = intArrayOf(920, 1080, 1240, 1400, 1560)
         private val toolbarNames = listOf("Kho đồ", "Hạt giống", "Đơn hàng", "Nhà Bếp", "Cốt truyện")
         private val motion = FarmerAnimator(resources, avatarRes, farmer)
         val beds = listOf(
@@ -449,19 +538,26 @@ class FarmScreen(
                 onExit()
                 return true
             }
-            // Tap on Quest Wooden Board top-left or rightmost toolbar icon -> Story Journal
-            if ((u < .24f && v in .17f.. .34f) || (u > .90f && v > .81f)) {
+            // Tap on Quest Wooden Board top-left -> Story Journal
+            if (u < .24f && v in .17f.. .34f) {
                 openStoryJournal()
                 return true
             }
-            // Bottom toolbar buttons
-            when {
-                u < .13f && v > .81f -> { inventory(); return true }
-                u in .135f.. .24f && v > .81f -> { seeds(); return true }
-                u in .715f.. .807f && v > .81f -> { openOrdersBoard(); return true }
-                u in .81f.. .90f && v > .81f -> {
-                    if (nearLandmark(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, 1.8f)) kitchen()
-                    else navigateTo(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, "Đang đi qua cổng tới Nhà Bếp...")
+            // Bottom-right 5-button toolbar (centers at 920, 1080, 1240, 1400, 1560 / 1672)
+            if (v > .80f && u >= .49f) {
+                val tapMapX = u * 1672f
+                val hitIdx = toolbarCenters.indices.minByOrNull { abs(tapMapX - toolbarCenters[it]) } ?: -1
+                if (hitIdx >= 0 && abs(tapMapX - toolbarCenters[hitIdx]) <= 86f) {
+                    when (hitIdx) {
+                        0 -> inventory()
+                        1 -> seeds()
+                        2 -> openOrdersBoard()
+                        3 -> {
+                            if (nearLandmark(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, 1.8f)) kitchen()
+                            else navigateTo(FarmMap.KITCHEN_X, FarmMap.KITCHEN_Y, "Đang đi qua cổng tới Nhà Bếp...")
+                        }
+                        4 -> openStoryJournal()
+                    }
                     return true
                 }
             }
@@ -749,7 +845,8 @@ class FarmScreen(
 
         override fun onDraw(c: Canvas) {
             val now = SystemClock.uptimeMillis()
-            val step = (now - last).coerceIn(0, 50) * min(width, height) * .00055f
+            val dtSec = if (last == 0L) 0f else ((now - last).coerceIn(0L, 50L) / 1000f)
+            val step = dtSec * FarmerAnimator.UNIFIED_SCREEN_SPEED * min(width, height)
             last = now
 
             if (waypoints.isNotEmpty()) {

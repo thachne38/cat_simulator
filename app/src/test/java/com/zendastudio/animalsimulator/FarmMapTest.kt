@@ -56,6 +56,7 @@ class FarmMapTest {
         val landmarks = listOf(
             FarmMap.KITCHEN_X to FarmMap.KITCHEN_Y,
             FarmMap.ORDER_X to FarmMap.ORDER_Y,
+            FarmMap.RANCH_X to FarmMap.RANCH_Y,
             FarmMap.POND_X to FarmMap.POND_Y,
             FarmMap.WELL_X to FarmMap.WELL_Y
         )

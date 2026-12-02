@@ -10,6 +10,8 @@ internal object FarmMap {
     const val KITCHEN_Y = 464f
     const val ORDER_X = 1318f
     const val ORDER_Y = 520f
+    const val RANCH_X = 1455f
+    const val RANCH_Y = 560f
     const val POND_X = 872f
     const val POND_Y = 280f
     const val WELL_X = 548f
@@ -42,7 +44,8 @@ internal object FarmMap {
         Position(1290f, 620f), // 4: East path mid
         Position(1280f, 532f), // 5: Near Order Board
         Position(ORDER_X, ORDER_Y),     // 6: Order Board
-        Position(KITCHEN_X, KITCHEN_Y), // 7: Kitchen
+        Position(RANCH_X, RANCH_Y),     // 7: Livestock Ranch (Chicken & Cow)
+        Position(KITCHEN_X, KITCHEN_Y), // 8: Kitchen
         Position(885f, 392f),  // 8: Upper corridor
         Position(POND_X, POND_Y),       // 9: Fishing Pond
         Position(625f, 322f),  // 10: North-west corridor

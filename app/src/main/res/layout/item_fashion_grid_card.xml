@@ -3,16 +3,13 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:background="@drawable/bg_grid_item_card"
-    android:clipChildren="false"
-    android:clipToPadding="false"
-    android:elevation="2dp"
     android:gravity="center_horizontal"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="8dp">
 
     <com.zendastudio.animalsimulator.FashionPreviewView
         android:id="@+id/fashionPreviewView"
-        android:layout_width="82dp"
+        android:layout_width="match_parent"
         android:layout_height="72dp" />
 
     <TextView
@@ -22,6 +19,7 @@
         android:layout_marginTop="6dp"
         android:background="@drawable/bg_tab_selected"
         android:gravity="center"
+        android:includeFontPadding="false"
         android:minHeight="36dp"
         android:paddingHorizontal="6dp"
         android:paddingVertical="6dp"

@@ -134,19 +134,6 @@ object MintUi {
             setPadding(dp(context, 4f), dp(context, 8f), dp(context, 4f), dp(context, 4f))
         }
 
-    fun addScrollableBody(card: LinearLayout, body: LinearLayout) {
-        val scroll = ScrollView(card.context).apply {
-            clipChildren = true
-            clipToPadding = true
-            isVerticalScrollBarEnabled = false
-            isVerticalFadingEdgeEnabled = true
-            setFadingEdgeLength(dp(context, 18f))
-            overScrollMode = View.OVER_SCROLL_NEVER
-            addView(body, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        }
-        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-    }
-
     class MintDialogHandle(
         val dialog: Dialog,
         val body: LinearLayout,
@@ -176,17 +163,20 @@ object MintUi {
 
         val dm = context.resources.displayMetrics
         val maxCardWidth = min(dm.widthPixels - dp(context, 28f), dp(context, maxWidthDp))
+        val usableScreenH = (dm.heightPixels * 0.85f).roundToInt()
+        val maxScrollHeight = (usableScreenH - dp(context, 168f)).coerceAtLeast(dp(context, 96f))
 
         val root = FrameLayout(context).apply {
             clipChildren = false
             clipToPadding = false
-            setPadding(dp(context, 10f), dp(context, 12f), dp(context, 10f), dp(context, 12f))
+            setPadding(dp(context, 10f), dp(context, 8f), dp(context, 10f), dp(context, 8f))
         }
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipChildren = false
+            clipToPadding = false
             background = popupDrawable(context, 26f)
-            clipToOutline = true
             elevation = dp(context, 10f).toFloat()
             setPadding(dp(context, 18f), dp(context, 13f), dp(context, 18f), dp(context, 15f))
         }
@@ -217,7 +207,6 @@ object MintUi {
         if (cancelable) {
             val closeBtn = TextView(context).apply {
                 text = "✕"
-                contentDescription = "Đóng"
                 textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(TEXT_PRIMARY)
@@ -243,9 +232,21 @@ object MintUi {
 
         val body = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
+            clipToPadding = false
             setPadding(dp(context, 2f), dp(context, 2f), dp(context, 2f), dp(context, 8f))
         }
-        addScrollableBody(card, body)
+
+        val scroll = object : ScrollView(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val cappedHeightSpec = MeasureSpec.makeMeasureSpec(maxScrollHeight, MeasureSpec.AT_MOST)
+                super.onMeasure(widthMeasureSpec, cappedHeightSpec)
+            }
+        }.apply {
+            isVerticalScrollBarEnabled = false
+            clipToPadding = false
+            addView(body, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         val footer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -309,9 +310,8 @@ object MintUi {
 
         val iconBadge = TextView(context).apply {
             text = iconText
-            textSize = 20f
+            textSize = 22f
             gravity = Gravity.CENTER
-            includeFontPadding = false
             background = cardDrawable(context, 0xFFE3F7F1.toInt(), Color.WHITE, 14f, 1.5f)
         }
         row.addView(iconBadge, LinearLayout.LayoutParams(dp(context, 44f), dp(context, 44f)).apply {

@@ -10,21 +10,18 @@ data class VillageOrder(
     val crops: Map<FarmCrop, Int> = emptyMap(),
     val fish: Map<PondFish, Int> = emptyMap(),
     val meals: Map<FarmMeal, Int> = emptyMap(),
-    val goods: Map<AnimalProduct, Int> = emptyMap(),
     val rewardGold: Int,
     val rewardXp: Int
 ) {
     fun canFulfill(farm: FarmState): Boolean =
         crops.all { (c, n) -> (farm.produce[c] ?: 0) >= n } &&
             fish.all { (f, n) -> (farm.fish[f] ?: 0) >= n } &&
-            meals.all { (m, n) -> (farm.meals[m] ?: 0) >= n } &&
-            goods.all { (g, n) -> (farm.goods[g] ?: 0) >= n }
+            meals.all { (m, n) -> (farm.meals[m] ?: 0) >= n }
 
     fun summaryRequirements(farm: FarmState): String {
         val parts = mutableListOf<String>()
         crops.forEach { (c, n) -> parts.add("${c.icon} ${farm.produce[c] ?: 0}/$n ${c.title}") }
         fish.forEach { (f, n) -> parts.add("${f.icon} ${farm.fish[f] ?: 0}/$n ${f.title}") }
-        goods.forEach { (g, n) -> parts.add("${g.icon} ${farm.goods[g] ?: 0}/$n ${g.title}") }
         meals.forEach { (m, n) -> parts.add("${m.icon} ${farm.meals[m] ?: 0}/$n ${m.title}") }
         return parts.joinToString("  •  ")
     }
@@ -55,7 +52,6 @@ data class ChapterRewardClaim(
     val unlockedRoom: RoomType? = null,
     val bonusItems: Map<GameItemType, Int> = emptyMap(),
     val unlockedCosmetics: List<String> = emptyList(),
-    val adoptedCompanion: CompanionCatSpec? = null,
     val summaryText: String
 )
 
@@ -70,44 +66,34 @@ data class StoryChapterDef(
     val unlockRoom: RoomType? = null,
     val bonusItems: Map<GameItemType, Int> = emptyMap(),
     val unlockCosmetics: List<String> = emptyList(),
-    val unlockChickenFree: Boolean = false,
-    val grantCompanion: CompanionCatSpec? = null,
     val rewardLabel: String,
     val evaluateGoals: (FarmState, List<PlacedItem>) -> List<QuestGoalProgress>
 )
 
-data class VillagerGiftResult(
-    val npc: VillagerNpc,
-    val pointsGained: Int,
-    val heartUp: Boolean,
-    val newHearts: Int,
-    val milestoneClaim: ChapterRewardClaim?
-)
-
 object StoryProgression {
 
-    private data class NpcVillager(val npc: VillagerNpc, val quotes: List<String>)
+    private data class NpcVillager(val icon: String, val name: String, val quotes: List<String>)
 
     private val villagers = listOf(
-        NpcVillager(VillagerNpc.BEAR_CHEF, listOf(
+        NpcVillager("🐻", "Bác Gấu Đầu Bếp", listOf(
             "Quán súp đầu làng đang cần nguyên liệu tươi trong ngày!",
             "Nông sản vườn cháu lúc nào cũng thơm ngon nhất vùng!"
         )),
-        NpcVillager(VillagerNpc.BUNNY_BAKER, listOf(
+        NpcVillager("🐰", "Cô Thỏ Tiệm Bánh", listOf(
             "Tiệm bánh mùa thu đang thiếu chút nông sản ngọt lành!",
             "Giúp cô chuẩn bị mẻ bánh mới cho lũ trẻ trong làng nhé!"
         )),
-        NpcVillager(VillagerNpc.OWL_SAGE, listOf(
+        NpcVillager("🦉", "Ông Cú Thông Thái", listOf(
             "Trà chiều nay mà có thêm món ngon từ trang trại thì tuyệt!",
             "Ông đang nghiên cứu công thức bổ dưỡng cho các bé mèo."
         )),
-        NpcVillager(VillagerNpc.SQUIRREL_SCOUT, listOf(
+        NpcVillager("🐿️", "Bé Sóc Nhỏ", listOf(
             "Kho dự trữ trên cây sồi cần thêm lương thực tươi ngon!",
             "Anh chị ơi, đổi nông sản lấy đồng vàng lấp lánh nè!"
         )),
-        NpcVillager(VillagerNpc.GRANNY_CALICO, listOf(
+        NpcVillager("🐱", "Bà Mèo Tam Thể", listOf(
             "Mấy đứa cháu mèo nhà bà mê món ăn bếp cháu nấu lắm!",
-            "Hôm nay ao làng và bờ biển nhiều cá tươi, nhớ ghé câu thử nhé!"
+            "Hôm nay ao làng nhiều cá tươi, nhớ ghé câu thử nhé!"
         ))
     )
 
@@ -192,13 +178,13 @@ object StoryProgression {
         StoryChapterDef(
             number = 5,
             icon = "👑",
-            title = "Chương 5: Niềm Tự Hào Mùa Thu",
+            title = "Chương 5: Huyền Thoại Biệt Thự Mèo",
             narrator = "🐻 Bác Gấu Trưởng Làng",
-            storyText = "Tiếng lành đồn xa khắp vùng! Hãy đạt Cấp độ Gắn kết 5 và ươm trồng những giống cây quý hiếm để mở cánh cổng bước ra Quảng Trường Làng Mèo rộng lớn!",
-            rewardGold = 800,
-            rewardXp = 250,
+            storyText = "Lễ Hội Mùa Thu của Làng Mèo đã tới! Hãy đạt Cấp độ Gắn kết 5, ươm trồng những giống cây quý hiếm bậc nhất để khắc tên vào sổ vàng Chủ Trang Trại Huyền Thoại!",
+            rewardGold = 1000,
+            rewardXp = 300,
             unlockCosmetics = listOf(CatFurColor.LAVENDER_PURPLE.id, CatOutfit.HERO_CAPE.id),
-            rewardLabel = "+800 🪙  •  +250 XP  •  Lông Tím 💜 & Áo Choàng Anh Hùng 🦸",
+            rewardLabel = "+1000 🪙  •  +300 XP  •  Lông Tím 💜 & Áo Choàng Anh Hùng 🦸",
             evaluateGoals = { farm, _ ->
                 val rareCrops = (farm.harvestedByCrop[FarmCrop.STRAWBERRY] ?: 0) +
                     (farm.harvestedByCrop[FarmCrop.ROYAL_CATNIP] ?: 0)
@@ -206,101 +192,6 @@ object StoryProgression {
                     QuestGoalProgress("⭐", "Đạt Cấp độ Gắn kết Lv.5", farm.level.coerceAtMost(5), 5),
                     QuestGoalProgress("🍓", "Thu hoạch 3 Dâu tây hoặc Bạc hà hoàng gia", rareCrops.coerceAtMost(3), 3),
                     QuestGoalProgress("📦", "Hoàn thành tổng cộng 10 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(10), 10)
-                )
-            }
-        ),
-        // ---- NEW CHAPTERS 6 -> 10 ----
-        StoryChapterDef(
-            number = 6,
-            icon = "🏘️",
-            title = "Chương 6: Tiếng Gọi Quảng Trường Làng",
-            narrator = "🐰 Cô Thỏ Tiệm Bánh",
-            storyText = "Con đường ra Quảng Trường Làng Mèo, Rừng Nấm và Bờ Biển đã tấp nập! Hãy ghé tặng quà kết thân với hàng xóm, hái lộc rừng và nhận nuôi thêm người bạn mèo mới nhé!",
-            rewardGold = 650,
-            rewardXp = 220,
-            unlockChickenFree = true,
-            rewardLabel = "+650 🪙  •  +220 XP  •  Mở miễn phí Chuồng Gà Mơ 🐔",
-            evaluateGoals = { farm, _ ->
-                val maxHeart = VillagerNpc.entries.maxOfOrNull { farm.heartsFor(it) } ?: 0
-                listOf(
-                    QuestGoalProgress("❤️", "Tặng quà đạt 1 ❤️ thân thiết với Dân làng", maxHeart.coerceAtMost(1), 1),
-                    QuestGoalProgress("🍄", "Hái Nấm hoặc Mật ong ở Rừng Nấm 2 lần", farm.totalForestForaged.coerceAtMost(2), 2),
-                    QuestGoalProgress("🐾", "Nhận nuôi 1 bé mèo đồng hành tại Quảng Trường", farm.adoptedCompanions.size.coerceAtMost(1), 1)
-                )
-            }
-        ),
-        StoryChapterDef(
-            number = 7,
-            icon = "🥚",
-            title = "Chương 7: Mùa Trứng Sữa Ngọt Lành",
-            narrator = "🐻 Bác Gấu Đầu Bếp",
-            storyText = "Đàn gà mơ và bò sữa non trên trang trại giúp căn bếp thêm bội phần phong phú! Hãy thu hoạch Trứng, Sữa tươi và chế biến các món bánh kem béo ngậy.",
-            rewardGold = 780,
-            rewardXp = 260,
-            bonusItems = mapOf(GameItemType.WARDROBE to 1),
-            unlockCosmetics = listOf(CatOutfit.ROUND_GLASSES.id),
-            rewardLabel = "+780 🪙  •  +260 XP  •  Tủ Gỗ 🚪 & Kính Tròn 👓",
-            evaluateGoals = { farm, _ ->
-                listOf(
-                    QuestGoalProgress("🥛", "Thu hoạch 4 Trứng gà hoặc Sữa bò non", farm.totalRanchCollected.coerceAtMost(4), 4),
-                    QuestGoalProgress("🍮", "Nấu 2 món từ Trứng, Sữa hoặc Mật ong", farm.ranchMealsCooked.coerceAtMost(2), 2),
-                    QuestGoalProgress("📦", "Hoàn thành tổng cộng 14 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(14), 14)
-                )
-            }
-        ),
-        StoryChapterDef(
-            number = 8,
-            icon = "🍄",
-            title = "Chương 8: Phép Màu Rừng Nấm & Tiệm Rèn",
-            narrator = "🦉 Ông Cú Thông Thái",
-            storyText = "Đàn bướm phấn vàng đang bay rợp Rừng Nấm Tinh Linh! Hãy thử sức bắt bướm nhanh tay và ghé Tiệm Rèn ở Quảng trường nâng cấp bộ nông cụ sắc bén.",
-            rewardGold = 920,
-            rewardXp = 300,
-            grantCompanion = CompanionCatSpec.SMOKEY_BLUE,
-            rewardLabel = "+920 🪙  •  +300 XP  •  Đón Bé Lam Khói 🩵 về nhà",
-            evaluateGoals = { farm, _ ->
-                val heart3Count = VillagerNpc.entries.count { farm.heartsFor(it) >= 3 }
-                listOf(
-                    QuestGoalProgress("🦋", "Bắt được 8 chú bướm ở Mini-game Rừng Nấm", farm.totalButterfliesCaught.coerceAtMost(8), 8),
-                    QuestGoalProgress("⚒️", "Nâng cấp nông cụ 2 lần tại Tiệm Rèn", farm.totalToolUpgrades().coerceAtMost(2), 2),
-                    QuestGoalProgress("💖", "Đạt 3 ❤️ thân thiết với ít nhất 1 Dân làng", heart3Count.coerceAtMost(1), 1)
-                )
-            }
-        ),
-        StoryChapterDef(
-            number = 9,
-            icon = "🏖️",
-            title = "Chương 9: Kho Báu Bờ Biển Xanh",
-            narrator = "🐿️ Bé Sóc Nhỏ",
-            storyText = "Ngoài cầu tàu Bờ Biển Xanh có Cua Hoàng Đế và Ngọc Trai Biển lấp lánh dưới làn sóng biếc! Hãy canh chuẩn thanh lực giật cần để rinh kho báu đại dương về nhé!",
-            rewardGold = 1200,
-            rewardXp = 360,
-            unlockCosmetics = listOf(CatOutfit.COOL_SUNGLASSES.id, CatOutfit.WINTER_SCARF.id),
-            rewardLabel = "+1200 🪙  •  +360 XP  •  Kính Mát 🕶️ & Khăn Ấm 🧣",
-            evaluateGoals = { farm, _ ->
-                listOf(
-                    QuestGoalProgress("🦀", "Câu được 4 Cua biển hoặc Ngọc trai ở Bờ Biển", farm.totalSeaCaught.coerceAtMost(4), 4),
-                    QuestGoalProgress("🍣", "Nấu tổng cộng 3 món Hải sản bất kỳ", farm.seafoodCooked.coerceAtMost(3), 3),
-                    QuestGoalProgress("📦", "Hoàn thành tổng cộng 20 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(20), 20)
-                )
-            }
-        ),
-        StoryChapterDef(
-            number = 10,
-            icon = "🏆",
-            title = "Chương 10: Đại Lễ Hội Mèo Đẹp",
-            narrator = "🐱 Bà Mèo Tam Thể",
-            storyText = "Đại Lễ Hội Làng Mèo chính thức khai màn tại Sân khấu Quảng trường! Hãy chăm chút trang phục cho đàn mèo tỏa sáng rực rỡ và gắn kết tình thân khắp cả ngôi làng!",
-            rewardGold = 2000,
-            rewardXp = 500,
-            grantCompanion = CompanionCatSpec.SAKURA_PRINCESS,
-            rewardLabel = "+2000 🪙  •  +500 XP  •  Đón Bé Đào Hoa 🩷 & Danh Hiệu Đại Sứ!",
-            evaluateGoals = { farm, _ ->
-                val totalHearts = VillagerNpc.entries.sumOf { farm.heartsFor(it) }
-                listOf(
-                    QuestGoalProgress("🏆", "Giành Cúp Vàng Cuộc Thi Mèo Đẹp 2 lần", farm.fashionShowWins.coerceAtMost(2), 2),
-                    QuestGoalProgress("🐱", "Nhận nuôi ít nhất 2 mèo đồng hành trong nhà", farm.adoptedCompanions.size.coerceAtMost(2), 2),
-                    QuestGoalProgress("💞", "Tổng số Tim Thân Thiết dân làng đạt 10 ❤️", totalHearts.coerceAtMost(10), 10)
                 )
             }
         )
@@ -318,28 +209,17 @@ object StoryProgression {
         val chapter = currentChapter(farm) ?: return null
         if (!canClaimCurrentChapter(farm, placedItems)) return null
         chapter.unlockRoom?.let { farm.unlockedRooms.add(it) }
-        if (chapter.unlockChickenFree) farm.chickenUnlocked = true
-        var extraRefundGold = 0
-        chapter.grantCompanion?.let { comp ->
-            if (comp in farm.adoptedCompanions) {
-                extraRefundGold = comp.adoptCostGold / 2
-            } else {
-                farm.adoptedCompanions.add(comp)
-            }
-        }
-        val totalGold = chapter.rewardGold + extraRefundGold
         val levelsGained = farm.addXp(chapter.rewardXp)
         farm.currentChapterIndex += 1
         return ChapterRewardClaim(
             chapterNumber = chapter.number,
             chapterTitle = chapter.title,
-            goldEarned = totalGold,
+            goldEarned = chapter.rewardGold,
             xpEarned = chapter.rewardXp,
             levelsGained = levelsGained,
             unlockedRoom = chapter.unlockRoom,
             bonusItems = chapter.bonusItems,
             unlockedCosmetics = chapter.unlockCosmetics,
-            adoptedCompanion = chapter.grantCompanion,
             summaryText = chapter.rewardLabel
         )
     }
@@ -351,16 +231,16 @@ object StoryProgression {
     }
 
     fun nextPrestigeTarget(farm: FarmState): Int {
-        val baseFloor = if (chapters.size >= 10) maxOf(20, farm.prestigeClaimedAtOrders) else 10
-        return baseFloor + 5
+        val base = maxOf(10, farm.prestigeClaimedAtOrders)
+        return base + 5
     }
 
     fun claimPrestigeChest(farm: FarmState): ChapterRewardClaim? {
         if (!canClaimPrestigeChest(farm)) return null
         val target = nextPrestigeTarget(farm)
         farm.prestigeClaimedAtOrders = target
-        val gold = 420
-        val xp = 140
+        val gold = 350
+        val xp = 120
         val levels = farm.addXp(xp)
         return ChapterRewardClaim(
             chapterNumber = chapters.size + 1,
@@ -372,163 +252,34 @@ object StoryProgression {
         )
     }
 
-    fun giveCropGift(farm: FarmState, npc: VillagerNpc, crop: FarmCrop): VillagerGiftResult? {
-        val have = farm.produce[crop] ?: 0
-        if (have <= 0 || farm.heartsFor(npc) >= 5) return null
-        farm.produce[crop] = have - 1
-        val pts = if (crop == npc.favoriteCrop) 18 else 9
-        return applyVillagerPoints(farm, npc, pts)
-    }
-
-    fun giveSpecialGift(farm: FarmState, npc: VillagerNpc, good: AnimalProduct): VillagerGiftResult? {
-        val have = farm.goods[good] ?: 0
-        if (have <= 0 || farm.heartsFor(npc) >= 5) return null
-        farm.goods[good] = have - 1
-        val pts = if (good == npc.favoriteSpecial) 28 else 15
-        return applyVillagerPoints(farm, npc, pts)
-    }
-
-    fun giveMealGift(farm: FarmState, npc: VillagerNpc, meal: FarmMeal): VillagerGiftResult? {
-        val have = farm.meals[meal] ?: 0
-        if (have <= 0 || farm.heartsFor(npc) >= 5) return null
-        farm.meals[meal] = have - 1
-        val pts = 22
-        return applyVillagerPoints(farm, npc, pts)
-    }
-
-    private fun applyVillagerPoints(farm: FarmState, npc: VillagerNpc, pts: Int): VillagerGiftResult {
-        val heartUp = farm.addVillagerAffinity(npc, pts)
-        val curHearts = farm.heartsFor(npc)
-        val milestone = checkAndClaimVillagerMilestone(farm, npc, curHearts)
-        return VillagerGiftResult(npc, pts, heartUp, curHearts, milestone)
-    }
-
-    private fun checkAndClaimVillagerMilestone(
-        farm: FarmState,
-        npc: VillagerNpc,
-        curHearts: Int
-    ): ChapterRewardClaim? {
-        if (curHearts >= 3 && "${npc.id}_3" !in farm.claimedVillagerMilestones) {
-            farm.claimedVillagerMilestones.add("${npc.id}_3")
-            return when (npc) {
-                VillagerNpc.BEAR_CHEF -> {
-                    farm.meals[FarmMeal.PUMPKIN_SOUP] = (farm.meals[FarmMeal.PUMPKIN_SOUP] ?: 0) + 2
-                    ChapterRewardClaim(0, "Quà Thân Thiết 3❤️ (${npc.displayName})", 150, 40, farm.addXp(40), summaryText = npc.heart3RewardTitle)
-                }
-                VillagerNpc.BUNNY_BAKER -> ChapterRewardClaim(
-                    0, "Quà Thân Thiết 3❤️ (${npc.displayName})", 160, 40, farm.addXp(40),
-                    bonusItems = mapOf(GameItemType.TREAT_PLATTER to 1),
-                    summaryText = npc.heart3RewardTitle
-                )
-                VillagerNpc.OWL_SAGE -> {
-                    farm.goods[AnimalProduct.FOREST_MUSHROOM] = (farm.goods[AnimalProduct.FOREST_MUSHROOM] ?: 0) + 3
-                    ChapterRewardClaim(0, "Quà Thân Thiết 3❤️ (${npc.displayName})", 180, 45, farm.addXp(45), summaryText = npc.heart3RewardTitle)
-                }
-                VillagerNpc.SQUIRREL_SCOUT -> {
-                    farm.produce[FarmCrop.STRAWBERRY] = (farm.produce[FarmCrop.STRAWBERRY] ?: 0) + 2
-                    ChapterRewardClaim(0, "Quà Thân Thiết 3❤️ (${npc.displayName})", 200, 45, farm.addXp(45), summaryText = npc.heart3RewardTitle)
-                }
-                VillagerNpc.GRANNY_CALICO -> ChapterRewardClaim(
-                    0, "Quà Thân Thiết 3❤️ (${npc.displayName})", 220, 50, farm.addXp(50),
-                    unlockedCosmetics = listOf(CatOutfit.GOLD_BELL.id),
-                    summaryText = npc.heart3RewardTitle
-                )
-            }
-        }
-        if (curHearts >= 5 && "${npc.id}_5" !in farm.claimedVillagerMilestones) {
-            farm.claimedVillagerMilestones.add("${npc.id}_5")
-            return when (npc) {
-                VillagerNpc.BEAR_CHEF -> ChapterRewardClaim(
-                    0, "Kỷ Vật Tri Kỷ 5❤️ (${npc.displayName})", 350, 80, farm.addXp(80),
-                    bonusItems = mapOf(GameItemType.KITCHEN_COUNTER to 1),
-                    summaryText = npc.heart5RewardTitle
-                )
-                VillagerNpc.BUNNY_BAKER -> ChapterRewardClaim(
-                    0, "Kỷ Vật Tri Kỷ 5❤️ (${npc.displayName})", 380, 80, farm.addXp(80),
-                    unlockedCosmetics = listOf(CatOutfit.BUNNY_EARS.id),
-                    summaryText = npc.heart5RewardTitle
-                )
-                VillagerNpc.OWL_SAGE -> ChapterRewardClaim(
-                    0, "Kỷ Vật Tri Kỷ 5❤️ (${npc.displayName})", 420, 90, farm.addXp(90),
-                    unlockedCosmetics = listOf(CatOutfit.WITCH_HAT.id),
-                    summaryText = npc.heart5RewardTitle
-                )
-                VillagerNpc.SQUIRREL_SCOUT -> ChapterRewardClaim(
-                    0, "Kỷ Vật Tri Kỷ 5❤️ (${npc.displayName})", 400, 85, farm.addXp(85),
-                    bonusItems = mapOf(GameItemType.CAT_WHEEL to 1),
-                    summaryText = npc.heart5RewardTitle
-                )
-                VillagerNpc.GRANNY_CALICO -> ChapterRewardClaim(
-                    0, "Kỷ Vật Tri Kỷ 5❤️ (${npc.displayName})", 500, 110, farm.addXp(110),
-                    summaryText = npc.heart5RewardTitle
-                )
-            }
-        }
-        return null
-    }
-
-    fun generateOrder(
-        orderId: Int,
-        level: Int,
-        random: Random = Random.Default,
-        farm: FarmState? = null
-    ): VillageOrder {
-        val entry = villagers[random.nextInt(villagers.size)]
-        val quote = entry.quotes[random.nextInt(entry.quotes.size)]
+    fun generateOrder(orderId: Int, level: Int, random: Random = Random.Default): VillageOrder {
+        val villager = villagers[random.nextInt(villagers.size)]
+        val quote = villager.quotes[random.nextInt(villager.quotes.size)]
         val unlockedCrops = FarmCrop.entries.filter { it.minLevel <= level }.ifEmpty { listOf(FarmCrop.CARROT) }
         val unlockedMeals = FarmMeal.entries.filter { it.minLevel <= level }
         val unlockedFish = PondFish.entries.filter { it.minLevel <= level }
 
-        val heartBonusPct = (farm?.heartsFor(entry.npc) ?: 0) * 10
-        fun applyBonus(baseGold: Int): Int = baseGold + (baseGold * heartBonusPct) / 100
-
         val roll = random.nextInt(100)
         return when {
-            // Ranch / Forest / Sea specialty order when unlocked
-            roll < 22 && farm != null && (farm.chickenUnlocked || farm.totalForestForaged > 0) -> {
-                val goodPool = buildList {
-                    if (farm.chickenUnlocked) add(AnimalProduct.EGG)
-                    if (farm.cowUnlocked) add(AnimalProduct.MILK)
-                    if (farm.totalForestForaged > 0) {
-                        add(AnimalProduct.FOREST_MUSHROOM)
-                        add(AnimalProduct.WILD_HONEY)
-                    }
-                    if (farm.totalSeaCaught > 0) add(AnimalProduct.SEA_CRAB)
-                }.ifEmpty { listOf(AnimalProduct.EGG) }
-                val chosenGood = goodPool[random.nextInt(goodPool.size)]
-                val crop = unlockedCrops[random.nextInt(unlockedCrops.size)]
-                val baseGold = chosenGood.baseValue * 2 + crop.seedPrice * 2 + 35
-                VillageOrder(
-                    id = orderId,
-                    npcIcon = entry.npc.icon,
-                    npcName = entry.npc.displayName,
-                    note = quote,
-                    crops = mapOf(crop to 2),
-                    goods = mapOf(chosenGood to 1),
-                    rewardGold = applyBonus(baseGold),
-                    rewardXp = 28 + level * 4
-                )
-            }
             // Meal + side crop order
-            roll < 50 && unlockedMeals.isNotEmpty() -> {
-                val simpleMeals = unlockedMeals.filter { it.specialIngredients.isEmpty() }.ifEmpty { unlockedMeals }
-                val meal = simpleMeals[random.nextInt(simpleMeals.size)]
+            roll < 38 && unlockedMeals.isNotEmpty() -> {
+                val meal = unlockedMeals[random.nextInt(unlockedMeals.size)]
                 val extraCrop = unlockedCrops[random.nextInt(unlockedCrops.size)]
                 val cropQty = random.nextInt(1, 3)
                 val gold = meal.price * 2 + extraCrop.seedPrice * cropQty + 28
                 VillageOrder(
                     id = orderId,
-                    npcIcon = entry.npc.icon,
-                    npcName = entry.npc.displayName,
+                    npcIcon = villager.icon,
+                    npcName = villager.npcNameWithFallback(),
                     note = quote,
                     crops = mapOf(extraCrop to cropQty),
                     meals = mapOf(meal to 1),
-                    rewardGold = applyBonus(gold),
+                    rewardGold = gold,
                     rewardXp = 26 + level * 4
                 )
             }
             // Fresh catch + crop order
-            roll < 74 && unlockedFish.isNotEmpty() -> {
+            roll < 68 && unlockedFish.isNotEmpty() -> {
                 val chosenFish = unlockedFish[random.nextInt(unlockedFish.size)]
                 val fishQty = if (chosenFish == PondFish.GOLDEN_KOI) 1 else random.nextInt(1, 3)
                 val crop = unlockedCrops[random.nextInt(unlockedCrops.size)]
@@ -536,12 +287,12 @@ object StoryProgression {
                 val gold = chosenFish.baseValue * fishQty + crop.seedPrice * cropQty + 24
                 VillageOrder(
                     id = orderId,
-                    npcIcon = entry.npc.icon,
-                    npcName = entry.npc.displayName,
+                    npcIcon = villager.icon,
+                    npcName = villager.name,
                     note = quote,
                     crops = mapOf(crop to cropQty),
                     fish = mapOf(chosenFish to fishQty),
-                    rewardGold = applyBonus(gold),
+                    rewardGold = gold,
                     rewardXp = 24 + level * 4
                 )
             }
@@ -555,19 +306,20 @@ object StoryProgression {
                     cropsMap[second] = random.nextInt(2, 4)
                 }
                 val baseCost = cropsMap.entries.sumOf { (c, qty) -> c.seedPrice * qty }
-                val seasonMult = if (farm != null && cropsMap.keys.any { it.bestSeason == farm.currentSeason }) 18 else 0
                 VillageOrder(
                     id = orderId,
-                    npcIcon = entry.npc.icon,
-                    npcName = entry.npc.displayName,
+                    npcIcon = villager.icon,
+                    npcName = villager.name,
                     note = quote,
                     crops = cropsMap,
-                    rewardGold = applyBonus(baseCost + 42 + level * 6 + seasonMult),
+                    rewardGold = baseCost + 42 + level * 6,
                     rewardXp = 20 + level * 3
                 )
             }
         }
     }
+
+    private fun NpcVillager.npcNameWithFallback(): String = name
 
     fun deliverOrder(farm: FarmState, slotIndex: Int, random: Random = Random.Default): OrderDeliveryResult? {
         farm.ensureOrdersFilled(random)
@@ -576,17 +328,11 @@ object StoryProgression {
 
         order.crops.forEach { (c, n) -> farm.produce[c] = (farm.produce[c] ?: 0) - n }
         order.fish.forEach { (f, n) -> farm.fish[f] = (farm.fish[f] ?: 0) - n }
-        order.goods.forEach { (g, n) -> farm.goods[g] = (farm.goods[g] ?: 0) - n }
         order.meals.forEach { (m, n) -> farm.meals[m] = (farm.meals[m] ?: 0) - n }
-
-        // Delivering an order also builds +5 affinity with that villager!
-        VillagerNpc.entries.find { it.displayName == order.npcName }?.let { npc ->
-            farm.addVillagerAffinity(npc, 5)
-        }
 
         farm.ordersCompleted += 1
         val levelsGained = farm.addXp(order.rewardXp)
-        farm.activeOrders[slotIndex] = generateOrder(farm.nextOrderId++, farm.level, random, farm)
+        farm.activeOrders[slotIndex] = generateOrder(farm.nextOrderId++, farm.level, random)
         return OrderDeliveryResult(
             order = order,
             goldEarned = order.rewardGold,
@@ -598,7 +344,7 @@ object StoryProgression {
     fun refreshOrder(farm: FarmState, slotIndex: Int, random: Random = Random.Default): Boolean {
         farm.ensureOrdersFilled(random)
         if (slotIndex !in farm.activeOrders.indices) return false
-        farm.activeOrders[slotIndex] = generateOrder(farm.nextOrderId++, farm.level, random, farm)
+        farm.activeOrders[slotIndex] = generateOrder(farm.nextOrderId++, farm.level, random)
         return true
     }
 }

@@ -145,35 +145,6 @@ data class PlacedItem(
     }
 }
 
-internal fun PlacedItem.roomScale(): Float {
-    val depth = ((v - .41f) / (.85f - .41f)).coerceIn(0f, 1f)
-    return (.85f + .25f * depth) * (sizePercent / 100f) / 900f
-}
-
-internal fun PlacedItem.floorFootprint(): RoomNavigation.Footprint? {
-    if (type.isFloorFlat) return null
-    val (halfWidth, halfDepth) = when (type) {
-        GameItemType.SOFA_CORNER_L -> 92f to 44f
-        GameItemType.DOUBLE_BED, GameItemType.BUNK_BED, GameItemType.DINING_SET_WOOD,
-        GameItemType.STUDY_DESK_SET -> 74f to 36f
-        GameItemType.SOFA_CHAIR, GameItemType.SOFA_ROYAL_VELVET, GameItemType.SOFA_PINK_CUTE,
-        GameItemType.SINGLE_BED, GameItemType.WOOD_TABLE, GameItemType.CAFE_TABLE_SET,
-        GameItemType.BATHTUB, GameItemType.CEDAR_TUB, GameItemType.SUN_LOUNGER -> 60f to 30f
-        GameItemType.WARDROBE, GameItemType.DRESSER, GameItemType.BOOKCASE, GameItemType.BENCH,
-        GameItemType.VANITY, GameItemType.TV_CONSOLE, GameItemType.KITCHEN_COUNTER,
-        GameItemType.FISH_AQUARIUM, GameItemType.CAT_WHEEL -> 44f to 22f
-        GameItemType.CAT_BED, GameItemType.CAT_TREE, GameItemType.CAT_BOX, GameItemType.DINING_CHAIR,
-        GameItemType.COFFEE_TABLE, GameItemType.FRIDGE_CREAM, GameItemType.RAIN_SHOWER -> 34f to 22f
-        GameItemType.ROBOT_VACUUM, GameItemType.FOOD_BOWL, GameItemType.SMART_TV,
-        GameItemType.RETRO_SPEAKER, GameItemType.RETRO_TV, GameItemType.TREAT_PLATTER -> 26f to 14f
-        GameItemType.TOY_MOUSE, GameItemType.YARN_BALL, GameItemType.SOAP_BAR,
-        GameItemType.HAIR_DRYER -> 14f to 9f
-        else -> 21f to 14f
-    }
-    val scale = roomScale()
-    return RoomNavigation.Footprint(RoomNavigation.Point(u, v), halfWidth * scale + .009f, halfDepth * scale + .007f)
-}
-
 object ItemRenderer {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL

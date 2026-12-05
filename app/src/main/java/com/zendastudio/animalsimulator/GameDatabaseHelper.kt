@@ -164,9 +164,6 @@ class GameDatabaseHelper(context: Context) :
             json.optJSONObject("fish")?.let { fishObj ->
                 PondFish.entries.forEach { state.fish[it] = fishObj.optInt(it.name).coerceAtLeast(0) }
             }
-            json.optJSONObject("goods")?.let { goodsObj ->
-                AnimalProduct.entries.forEach { state.goods[it] = goodsObj.optInt(it.name).coerceAtLeast(0) }
-            }
             json.optJSONObject("bowls")?.let { bowls ->
                 for (key in bowls.keys()) {
                     val uid = key.toLongOrNull() ?: continue
@@ -177,13 +174,9 @@ class GameDatabaseHelper(context: Context) :
                 FarmMeal.entries.forEach { state.meals[it] = meals.optInt(it.name).coerceAtLeast(0) }
             }
 
-            state.wateringCanLevel = json.optInt("wateringCanLevel", 1).coerceIn(1, 3)
-            state.fishingRodLevel = json.optInt("fishingRodLevel", 1).coerceIn(1, 3)
-            state.soilCharmLevel = json.optInt("soilCharmLevel", 1).coerceIn(1, 3)
-
             state.level = json.optInt("level", 1).coerceAtLeast(1)
             state.xp = json.optInt("xp", 0).coerceAtLeast(0)
-            state.waterCharges = json.optInt("waterCharges", 2).coerceIn(0, state.maxWaterCapacity())
+            state.waterCharges = json.optInt("waterCharges", 2).coerceIn(0, FarmState.MAX_WATER)
             state.totalHarvested = json.optInt("totalHarvested", 0).coerceAtLeast(0)
             json.optJSONObject("harvestedByCrop")?.let { hObj ->
                 FarmCrop.entries.forEach { c ->
@@ -194,7 +187,6 @@ class GameDatabaseHelper(context: Context) :
             state.totalWatered = json.optInt("totalWatered", 0).coerceAtLeast(0)
             state.totalCooked = json.optInt("totalCooked", 0).coerceAtLeast(0)
             state.seafoodCooked = json.optInt("seafoodCooked", 0).coerceAtLeast(0)
-            state.ranchMealsCooked = json.optInt("ranchMealsCooked", 0).coerceAtLeast(0)
             state.totalFishCaught = json.optInt("totalFishCaught", 0).coerceAtLeast(0)
             state.totalMealsFed = json.optInt("totalMealsFed", 0).coerceAtLeast(0)
             state.totalCatCareActions = json.optInt("totalCatCareActions", 0).coerceAtLeast(0)
@@ -202,54 +194,6 @@ class GameDatabaseHelper(context: Context) :
             state.prestigeClaimedAtOrders = json.optInt("prestigeClaimedAtOrders", 0).coerceAtLeast(0)
             state.currentChapterIndex = json.optInt("currentChapterIndex", 0).coerceAtLeast(0)
             state.nextOrderId = json.optInt("nextOrderId", 1).coerceAtLeast(1)
-
-            // Season & Weather
-            FarmSeason.entries.find { it.name == json.optString("currentSeason") }?.let { state.currentSeason = it }
-            FarmWeather.entries.find { it.name == json.optString("currentWeather") }?.let { state.currentWeather = it }
-            state.weatherActionTick = json.optInt("weatherActionTick", 0).coerceAtLeast(0)
-            state.seasonShiftTick = json.optInt("seasonShiftTick", 0).coerceAtLeast(0)
-
-            // Ranching
-            state.chickenUnlocked = json.optBoolean("chickenUnlocked", false)
-            state.chickenFedAt = json.optLong("chickenFedAt", 0L).coerceAtLeast(0L)
-            state.cowUnlocked = json.optBoolean("cowUnlocked", false)
-            state.cowFedAt = json.optLong("cowFedAt", 0L).coerceAtLeast(0L)
-            state.totalRanchCollected = json.optInt("totalRanchCollected", 0).coerceAtLeast(0)
-
-            // World Exploration, Companions & Villager Friendship
-            json.optJSONArray("adoptedCompanions")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val key = arr.optString(i)
-                    CompanionCatSpec.entries.find { it.name == key || it.id == key }?.let { state.adoptedCompanions.add(it) }
-                }
-            }
-            json.optJSONObject("companionCustomNames")?.let { nObj ->
-                CompanionCatSpec.entries.forEach { spec ->
-                    val custom = nObj.optString(spec.name, "").trim()
-                    if (custom.isNotEmpty()) state.companionCustomNames[spec] = custom
-                }
-            }
-            json.optJSONObject("villagerHearts")?.let { vObj ->
-                VillagerNpc.entries.forEach { npc ->
-                    state.villagerHearts[npc] = vObj.optInt(npc.name, 0).coerceIn(0, 5)
-                }
-            }
-            json.optJSONObject("villagerPoints")?.let { pObj ->
-                VillagerNpc.entries.forEach { npc ->
-                    state.villagerPoints[npc] = pObj.optInt(npc.name, 0).coerceAtLeast(0)
-                }
-            }
-            json.optJSONArray("claimedVillagerMilestones")?.let { mArr ->
-                for (i in 0 until mArr.length()) {
-                    val m = mArr.optString(i)
-                    if (m.isNotEmpty()) state.claimedVillagerMilestones.add(m)
-                }
-            }
-            state.totalForestForaged = json.optInt("totalForestForaged", 0).coerceAtLeast(0)
-            state.totalSeaCaught = json.optInt("totalSeaCaught", 0).coerceAtLeast(0)
-            state.totalButterfliesCaught = json.optInt("totalButterfliesCaught", 0).coerceAtLeast(0)
-            state.fashionShowWins = json.optInt("fashionShowWins", 0).coerceAtLeast(0)
-            state.lastForageAtMs = json.optLong("lastForageAtMs", 0L).coerceAtLeast(0L)
 
             json.optJSONArray("unlockedRooms")?.let { arr ->
                 for (i in 0 until arr.length()) {
@@ -279,13 +223,6 @@ class GameDatabaseHelper(context: Context) :
                             if (n > 0) fishMap[f] = n
                         }
                     }
-                    val goodsMap = linkedMapOf<AnimalProduct, Int>()
-                    o.optJSONObject("goods")?.let { gObj ->
-                        AnimalProduct.entries.forEach { g ->
-                            val n = gObj.optInt(g.name, 0)
-                            if (n > 0) goodsMap[g] = n
-                        }
-                    }
                     val mealsMap = linkedMapOf<FarmMeal, Int>()
                     o.optJSONObject("meals")?.let { mObj ->
                         FarmMeal.entries.forEach { m ->
@@ -293,7 +230,7 @@ class GameDatabaseHelper(context: Context) :
                             if (n > 0) mealsMap[m] = n
                         }
                     }
-                    if (cropsMap.isNotEmpty() || fishMap.isNotEmpty() || goodsMap.isNotEmpty() || mealsMap.isNotEmpty()) {
+                    if (cropsMap.isNotEmpty() || fishMap.isNotEmpty() || mealsMap.isNotEmpty()) {
                         state.activeOrders.add(
                             VillageOrder(
                                 id = o.optInt("id", i + 1),
@@ -303,7 +240,6 @@ class GameDatabaseHelper(context: Context) :
                                 crops = cropsMap,
                                 fish = fishMap,
                                 meals = mealsMap,
-                                goods = goodsMap,
                                 rewardGold = o.optInt("rewardGold", 60),
                                 rewardXp = o.optInt("rewardXp", 20)
                             )
@@ -330,13 +266,8 @@ class GameDatabaseHelper(context: Context) :
             })
             put("produce", JSONObject().apply { farm.produce.forEach { (crop, n) -> put(crop.name, n) } })
             put("fish", JSONObject().apply { farm.fish.forEach { (f, n) -> put(f.name, n) } })
-            put("goods", JSONObject().apply { farm.goods.forEach { (g, n) -> put(g.name, n) } })
             put("bowls", JSONObject().apply { farm.bowls.forEach { (id, meal) -> put(id.toString(), meal.name) } })
             put("meals", JSONObject().apply { farm.meals.forEach { (meal, n) -> put(meal.name, n) } })
-
-            put("wateringCanLevel", farm.wateringCanLevel)
-            put("fishingRodLevel", farm.fishingRodLevel)
-            put("soilCharmLevel", farm.soilCharmLevel)
 
             put("level", farm.level)
             put("xp", farm.xp)
@@ -346,7 +277,6 @@ class GameDatabaseHelper(context: Context) :
             put("totalWatered", farm.totalWatered)
             put("totalCooked", farm.totalCooked)
             put("seafoodCooked", farm.seafoodCooked)
-            put("ranchMealsCooked", farm.ranchMealsCooked)
             put("totalFishCaught", farm.totalFishCaught)
             put("totalMealsFed", farm.totalMealsFed)
             put("totalCatCareActions", farm.totalCatCareActions)
@@ -354,35 +284,6 @@ class GameDatabaseHelper(context: Context) :
             put("prestigeClaimedAtOrders", farm.prestigeClaimedAtOrders)
             put("currentChapterIndex", farm.currentChapterIndex)
             put("nextOrderId", farm.nextOrderId)
-
-            put("currentSeason", farm.currentSeason.name)
-            put("currentWeather", farm.currentWeather.name)
-            put("weatherActionTick", farm.weatherActionTick)
-            put("seasonShiftTick", farm.seasonShiftTick)
-
-            put("chickenUnlocked", farm.chickenUnlocked)
-            put("chickenFedAt", farm.chickenFedAt)
-            put("cowUnlocked", farm.cowUnlocked)
-            put("cowFedAt", farm.cowFedAt)
-            put("totalRanchCollected", farm.totalRanchCollected)
-
-            put("adoptedCompanions", JSONArray(farm.adoptedCompanions.map { it.name }))
-            put("companionCustomNames", JSONObject().apply {
-                farm.companionCustomNames.forEach { (spec, custom) -> put(spec.name, custom) }
-            })
-            put("villagerHearts", JSONObject().apply {
-                farm.villagerHearts.forEach { (npc, h) -> put(npc.name, h) }
-            })
-            put("villagerPoints", JSONObject().apply {
-                farm.villagerPoints.forEach { (npc, p) -> put(npc.name, p) }
-            })
-            put("claimedVillagerMilestones", JSONArray(farm.claimedVillagerMilestones.toList()))
-            put("totalForestForaged", farm.totalForestForaged)
-            put("totalSeaCaught", farm.totalSeaCaught)
-            put("totalButterfliesCaught", farm.totalButterfliesCaught)
-            put("fashionShowWins", farm.fashionShowWins)
-            put("lastForageAtMs", farm.lastForageAtMs)
-
             put("unlockedRooms", JSONArray(farm.unlockedRooms.map { it.id }))
             put("visitedRooms", JSONArray(farm.visitedRooms.map { it.id }))
             put("activeOrders", JSONArray().apply {
@@ -394,7 +295,6 @@ class GameDatabaseHelper(context: Context) :
                         put("note", o.note)
                         put("crops", JSONObject().apply { o.crops.forEach { (c, n) -> put(c.name, n) } })
                         put("fish", JSONObject().apply { o.fish.forEach { (f, n) -> put(f.name, n) } })
-                        put("goods", JSONObject().apply { o.goods.forEach { (g, n) -> put(g.name, n) } })
                         put("meals", JSONObject().apply { o.meals.forEach { (m, n) -> put(m.name, n) } })
                         put("rewardGold", o.rewardGold)
                         put("rewardXp", o.rewardXp)

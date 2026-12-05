@@ -14,6 +14,7 @@ import android.widget.GridView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Space
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -39,6 +40,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     private lateinit var tvGold: TextView
     private lateinit var tvCatStatus: TextView
     private lateinit var tvLevelQuest: TextView
+    private lateinit var btnExitBathroom: View
     private lateinit var btnBag: TextView
     private lateinit var btnWardrobe: TextView
     private lateinit var btnEditRoom: TextView
@@ -80,15 +82,9 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     private var goldCount = 600
     private var farmState = FarmState()
     private var farmScreen: FarmScreen? = null
-    private var worldScreen: WorldExplorerScreen? = null
     private val farmBack = object : OnBackPressedCallback(false) {
         override fun handleOnBackPressed() {
             farmScreen?.back()
-        }
-    }
-    private val worldBack = object : OnBackPressedCallback(false) {
-        override fun handleOnBackPressed() {
-            worldScreen?.back()
         }
     }
     private val bagInventory = LinkedHashMap<GameItemType, Int>()
@@ -101,7 +97,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         onBackPressedDispatcher.addCallback(this, farmBack)
-        onBackPressedDispatcher.addCallback(this, worldBack)
         enableEdgeToEdge()
         setContentView(R.layout.activity_main)
 
@@ -118,6 +113,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         tvGold = findViewById(R.id.tvGold)
         tvCatStatus = findViewById(R.id.tvCatStatus)
         tvLevelQuest = findViewById(R.id.tvLevelQuest)
+        btnExitBathroom = findViewById(R.id.btnExitBathroom)
         btnBag = findViewById(R.id.btnBag)
         btnWardrobe = findViewById(R.id.btnWardrobe)
         btnEditRoom = findViewById(R.id.btnEditRoom)
@@ -171,6 +167,11 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         findViewById<View>(R.id.btnQuestPill).setOnClickListener { openStoryAndVillageHub() }
         findViewById<View>(R.id.btnCatStatusPill).setOnClickListener { showCatInfoCard(focusCamera = true) }
 
+        btnExitBathroom.setOnClickListener {
+            gameView.switchToRoom(RoomType.LIVING_ROOM, 0.50f, 0.62f, false)
+            savePlayerStateToDatabase()
+        }
+
         findViewById<View>(R.id.btnZoomIn).setOnClickListener {
             gameView.zoomIn()
             savePlayerStateToDatabase()
@@ -200,13 +201,17 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
         findViewById<View>(R.id.btnShop).setOnClickListener { openShopMenuDialog() }
         findViewById<View>(R.id.btnFarm).setOnClickListener { openFarm() }
-        findViewById<View>(R.id.btnWorldMap).setOnClickListener { openWorldExplorer() }
         findViewById<View>(R.id.btnStoryHud).setOnClickListener { openStoryAndVillageHub() }
 
         findViewById<View>(R.id.btnCloseCatInfo).setOnClickListener { cardCatInfo.visibility = View.GONE }
-        findViewById<View>(R.id.btnManageCompanions).setOnClickListener {
+        findViewById<View>(R.id.btnInfoOpenWardrobe).setOnClickListener {
             cardCatInfo.visibility = View.GONE
-            openCompanionRosterDialog()
+            openVisualWardrobeModal(0)
+        }
+        findViewById<View>(R.id.btnInfoGoBathRoom).setOnClickListener {
+            cardCatInfo.visibility = View.GONE
+            gameView.switchToRoom(RoomType.BATH_ROOM, 0.48f, 0.68f, false)
+            savePlayerStateToDatabase()
         }
 
         findViewById<View>(R.id.btnCloseShopModal).setOnClickListener { cardShopModal.visibility = View.GONE }
@@ -460,7 +465,8 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         previewHeader.addView(catNameCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         catBox.addView(previewHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
-        val swatchViews = mutableListOf<Pair<CatFurColor, TextView>>()
+        // Color Swatch Chips (2 tidy rows of swatches)
+        val swatchViews = mutableListOf<Pair<CatFurColor, LinearLayout>>()
         fun refreshFurSwatches(animateCat: Boolean) {
             ivLiveCat.colorFilter = selectedFur.colorFilter
             tvSelectedCatTitle.text = "${selectedFur.icon} ${selectedFur.title}"
@@ -478,39 +484,37 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                     16f,
                     if (active) 3f else 2f
                 )
-                chip.isSelected = active
+                chip.scaleX = if (active) 1.08f else 1f
+                chip.scaleY = if (active) 1.08f else 1f
             }
         }
 
-        val swatchSize = MintUi.dp(this, 34f)
-        val swatchGap = MintUi.dp(this, 3f)
-        CatFurColor.entries.chunked(4).forEach { colors ->
-            val swatchRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
+        val swatchRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        CatFurColor.entries.forEach { fur ->
+            val chip = LinearLayout(this).apply {
                 gravity = Gravity.CENTER
-            }
-            colors.forEach { fur ->
-                val chip = TextView(this).apply {
+                val size = MintUi.dp(this@MainActivity, 34f)
+                layoutParams = LinearLayout.LayoutParams(size, size).apply {
+                    setMargins(MintUi.dp(this@MainActivity, 3f), MintUi.dp(this@MainActivity, 8f), MintUi.dp(this@MainActivity, 3f), MintUi.dp(this@MainActivity, 2f))
+                }
+                addView(TextView(this@MainActivity).apply {
                     text = fur.icon
                     textSize = 13f
-                    includeFontPadding = false
                     gravity = Gravity.CENTER
-                    contentDescription = fur.title
-                    setOnClickListener {
-                        selectedFur = fur
-                        gameView.applyCatFurColor(fur)
-                        refreshFurSwatches(animateCat = true)
-                    }
-                }
-                swatchViews.add(fur to chip)
-                swatchRow.addView(chip, LinearLayout.LayoutParams(swatchSize, swatchSize).apply {
-                    setMargins(swatchGap, 0, swatchGap, 0)
                 })
+                setOnClickListener {
+                    selectedFur = fur
+                    gameView.applyCatFurColor(fur)
+                    refreshFurSwatches(animateCat = true)
+                }
             }
-            catBox.addView(swatchRow, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                topMargin = MintUi.dp(this@MainActivity, 6f)
-            })
+            swatchViews.add(fur to chip)
+            swatchRow.addView(chip)
         }
+        catBox.addView(swatchRow)
 
         refreshCharacterCards()
         refreshFurSwatches(animateCat = false)
@@ -608,18 +612,15 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     private fun closeFarm() {
         val screen = farmScreen ?: return
         (screen.parent as? ViewGroup)?.removeView(screen)
+        findViewById<View>(R.id.main).visibility = View.VISIBLE
+        WindowCompat.getInsetsController(window, window.decorView)
+            .show(WindowInsetsCompat.Type.systemBars())
         farmScreen = null
         farmBack.isEnabled = false
-        if (worldScreen == null) {
-            findViewById<View>(R.id.main).visibility = View.VISIBLE
-            WindowCompat.getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.systemBars())
-        }
     }
 
     private fun openFarm() {
         if (farmScreen != null) return
-        closeWorldExplorer()
         cardShopModal.visibility = View.GONE
         cardCatInfo.visibility = View.GONE
         gameView.setJoystickInput(0f, 0f, 0f)
@@ -628,16 +629,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             avatarRes = avatarRes,
             state = farmState,
             gold = { goldCount },
-            spendGold = { cost ->
-                if (goldCount >= cost) {
-                    goldCount -= cost
-                    updateGoldUi()
-                    savePlayerStateToDatabase()
-                    true
-                } else {
-                    false
-                }
-            },
             placedItemsProvider = { gameView.allPlacedItems },
             onPlant = { index, crop ->
                 val planted = farmState.plant(index, crop, goldCount, System.currentTimeMillis())
@@ -654,10 +645,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             },
             onClaimChapterReward = { claim ->
                 applyChapterRewardClaim(claim)
-            },
-            onOpenVillage = {
-                closeFarm()
-                openWorldExplorer()
             },
             onChanged = {
                 updateQuestHudUi()
@@ -678,126 +665,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             }
             farmBack.isEnabled = true
         }
-    }
-
-    private fun closeWorldExplorer() {
-        val screen = worldScreen ?: return
-        (screen.parent as? ViewGroup)?.removeView(screen)
-        worldScreen = null
-        worldBack.isEnabled = false
-        if (farmScreen == null) {
-            findViewById<View>(R.id.main).visibility = View.VISIBLE
-            WindowCompat.getInsetsController(window, window.decorView)
-                .show(WindowInsetsCompat.Type.systemBars())
-        }
-    }
-
-    private fun openWorldExplorer() {
-        if (worldScreen != null) return
-        closeFarm()
-        cardShopModal.visibility = View.GONE
-        cardCatInfo.visibility = View.GONE
-        gameView.setJoystickInput(0f, 0f, 0f)
-        worldScreen = WorldExplorerScreen(
-            context = this,
-            avatarRes = avatarRes,
-            state = farmState,
-            gold = { goldCount },
-            spendGold = { cost ->
-                if (goldCount >= cost) {
-                    goldCount -= cost
-                    updateGoldUi()
-                    savePlayerStateToDatabase()
-                    true
-                } else {
-                    false
-                }
-            },
-            onRewardGold = { earned ->
-                goldCount += earned
-                updateGoldUi()
-                savePlayerStateToDatabase()
-            },
-            onClaimMilestone = { claim ->
-                applyChapterRewardClaim(claim)
-            },
-            catBeautyContext = {
-                CatBeautySnapshot(
-                    furColor = gameView.furColor,
-                    hat = gameView.equippedHat,
-                    glasses = gameView.equippedGlasses,
-                    neck = gameView.equippedNeck,
-                    back = gameView.equippedBack,
-                    dirtiness = gameView.dirtiness,
-                    happiness = gameView.happiness
-                )
-            },
-            onOpenWardrobeFromVillage = {
-                closeWorldExplorer()
-                openVisualWardrobeModal(1)
-            },
-            onGoFarm = {
-                closeWorldExplorer()
-                openFarm()
-            },
-            onChanged = {
-                updateQuestHudUi()
-                savePlayerStateToDatabase()
-            },
-            onExitHome = {
-                updateGoldUi()
-                updateQuestHudUi()
-                gameView.invalidate()
-                closeWorldExplorer()
-            }
-        ).also { screen ->
-            findViewById<View>(R.id.main).visibility = View.GONE
-            findViewById<ViewGroup>(android.R.id.content).addView(screen, ViewGroup.LayoutParams(-1, -1))
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                hide(WindowInsetsCompat.Type.systemBars())
-            }
-            worldBack.isEnabled = true
-        }
-    }
-
-    private fun openCompanionRosterDialog() {
-        val handle = MintUi.createDialog(
-            context = this,
-            title = "🐾 Đàn Mèo Trong Nhà",
-            subtitleBadge = "${1 + farmState.adoptedCompanions.size} bé mèo",
-            maxWidthDp = 480f
-        )
-        handle.body.addView(
-            MintUi.infoBox(
-                this,
-                "Ngoài mèo chính, bạn có thể ra Quảng Trường Làng Mèo 🗺️ để nhận nuôi thêm Mèo Đồng Hành (tự động đi dạo trong nhà & tặng kỹ năng riêng), hoặc đón Mèo Khách ghé chơi!"
-            )
-        )
-        CompanionCatSpec.entries.forEach { spec ->
-            val owned = spec in farmState.adoptedCompanions
-            val customName = farmState.companionCustomNames[spec] ?: spec.defaultName
-            MintUi.addActionRowCard(
-                context = this,
-                parent = handle.body,
-                iconText = spec.personality.icon,
-                titleText = "$customName  •  ${spec.furColor.icon}",
-                subtitleText = "${spec.personality.title}: ${spec.personality.perkDescription}",
-                trailingBadge = if (owned) "🏡 Ở trong nhà" else "Nhận ở Làng ❯",
-                highlighted = owned
-            ) {
-                handle.dismiss()
-                openWorldExplorer()
-            }
-        }
-        handle.footer.visibility = View.VISIBLE
-        handle.footer.addView(
-            MintUi.pillButton(this, "🗺️ Tới Trạm Nhận Nuôi & Thi Mèo Đẹp", MintUi.MINT_PRIMARY, Color.WHITE) {
-                handle.dismiss()
-                openWorldExplorer()
-            }
-        )
-        handle.show()
     }
 
     // ---- Mint Styled Popups & Dialogs ----
@@ -834,6 +701,17 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         ) {
             handle.dismiss()
             buyFood()
+        }
+        MintUi.addActionRowCard(
+            context = this,
+            parent = handle.body,
+            iconText = "🗺️",
+            titleText = "Sơ Đồ & Mở Rộng Phòng",
+            subtitleText = "Di chuyển nhanh hoặc mở khóa Phòng Ăn, Sân Nắng",
+            trailingBadge = "Xem ❯"
+        ) {
+            handle.dismiss()
+            openRoomTravelDialog()
         }
         handle.show()
     }
@@ -874,6 +752,13 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                 }
             }
         }
+        handle.footer.visibility = View.VISIBLE
+        handle.footer.addView(
+            MintUi.pillButton(this, "🌾 Ra Nông Trại Nấu Ăn", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
+                handle.dismiss()
+                openFarm()
+            }
+        )
         handle.show()
     }
 
@@ -891,6 +776,20 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                     this,
                     "Kho thức ăn hiện đang trống! Bạn có thể ra Nhà Bếp ở Nông trại để nấu từ nông sản thu hoạch, hoặc mua nhanh trong Tiệm Thức Ăn."
                 )
+            )
+            handle.footer.visibility = View.VISIBLE
+            handle.footer.addView(
+                MintUi.pillButton(this, "🌾 Ra Nông Trại", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
+                    handle.dismiss()
+                    openFarm()
+                }
+            )
+            handle.footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1))
+            handle.footer.addView(
+                MintUi.pillButton(this, "🥣 Mua Thức Ăn", MintUi.MINT_PRIMARY, Color.WHITE) {
+                    handle.dismiss()
+                    buyFood()
+                }
             )
         } else {
             handle.body.addView(MintUi.infoBox(this, "Chọn món ngon để bày ra bát cho bé mèo thưởng thức:"))
@@ -928,10 +827,6 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             unlockedCosmetics.add(cid)
             dbHelper.unlockCosmetic(cid)
         }
-        claim.adoptedCompanion?.let { comp ->
-            val compName = farmState.companionCustomNames[comp] ?: comp.defaultName
-            Toast.makeText(this, "🐾 $compName đã dọn vào nhà cùng bạn!", Toast.LENGTH_LONG).show()
-        }
         updateGoldUi()
         updateQuestHudUi()
         savePlayerStateToDatabase()
@@ -939,6 +834,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     private fun openStoryAndVillageHub() {
+        farmState.ensureOrdersFilled()
         val placed = gameView.allPlacedItems
         val chapter = StoryProgression.currentChapter(farmState)
         val canClaimChapter = StoryProgression.canClaimCurrentChapter(farmState, placed)
@@ -981,7 +877,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             handle.body.addView(
                 MintUi.infoBox(
                     this,
-                    "Bạn đã hoàn thành trọn vẹn 10 Chương Cốt Truyện! Hãy tiếp tục giao Đơn hàng Làng Mèo để mở Rương Mùa Vụ định kỳ."
+                    "Bạn đã hoàn thành trọn vẹn 5 Chương Cốt Truyện! Hãy tiếp tục giao Đơn hàng Làng Mèo để mở Rương Mùa Vụ định kỳ."
                 )
             )
             MintUi.addActionRowCard(
@@ -989,7 +885,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                 parent = handle.body,
                 iconText = "🎁",
                 titleText = "Rương Mùa Vụ Huyền Thoại",
-                subtitleText = "Thưởng định kỳ mỗi 5 đơn hàng hoàn thành (+420 🪙 +140 XP)",
+                subtitleText = "Thưởng định kỳ mỗi 5 đơn hàng hoàn thành (+350 🪙 +120 XP)",
                 trailingBadge = "${farmState.ordersCompleted}/$nextTarget đơn",
                 highlighted = canClaimPrestige
             )
@@ -997,15 +893,20 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
         handle.footer.visibility = View.VISIBLE
         handle.footer.addView(
-            MintUi.pillButton(this, "🗺️ Đi Làng Mèo", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
+            MintUi.pillButton(this, "🗺️ Các Phòng", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
                 handle.dismiss()
-                openWorldExplorer()
+                openRoomTravelDialog()
             }
         )
+        handle.footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 6f), 1))
         handle.footer.addView(
-            android.widget.Space(this),
-            LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1)
+            MintUi.pillButton(this, "🌾 Nông Trại", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
+                handle.dismiss()
+                openFarm()
+            }
         )
+        handle.footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 6f), 1))
+
         if (canClaimChapter) {
             handle.footer.addView(
                 MintUi.pillButton(this, "🎉 Nhận Thưởng!", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13.5f) {
@@ -1025,20 +926,129 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                     handle.dismiss()
                     if (claimed != null) {
                         applyChapterRewardClaim(claimed)
-                        Toast.makeText(this, "🎉 Đã nhận Rương Mùa Vụ (+420 🪙)!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this, "🎉 Đã nhận Rương Mùa Vụ (+350 🪙)!", Toast.LENGTH_SHORT).show()
                         openStoryAndVillageHub()
                     }
                 }
             )
         } else {
             handle.footer.addView(
-                MintUi.pillButton(this, "🌾 Ra Nông Trại", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13f) {
+                MintUi.pillButton(this, "📋 Đơn Hàng", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13.5f) {
                     handle.dismiss()
-                    openFarm()
+                    openHouseOrdersDialog()
                 }
             )
         }
 
+        handle.show()
+    }
+
+    private fun openHouseOrdersDialog() {
+        farmState.ensureOrdersFilled()
+        val handle = MintUi.createDialog(
+            context = this,
+            title = "📋 Đơn Hàng Làng Mèo",
+            subtitleBadge = "Đã giao: ${farmState.ordersCompleted}",
+            maxWidthDp = 520f
+        )
+        handle.body.addView(
+            MintUi.infoBox(this, "Giao nông sản, thủy sản hoặc món ăn để nhận Vàng 🪙 và Kinh nghiệm ⭐:")
+        )
+
+        farmState.activeOrders.forEachIndexed { idx, order ->
+            val ready = order.canFulfill(farmState)
+            MintUi.addActionRowCard(
+                context = this,
+                parent = handle.body,
+                iconText = order.npcIcon,
+                titleText = "${order.npcName}  •  +${order.rewardGold} 🪙  +${order.rewardXp} XP",
+                subtitleText = "“${order.note}”\nCần: ${order.summaryRequirements(farmState)}",
+                trailingBadge = if (ready) "🚚 Giao ngay" else "⏳ Chưa đủ",
+                highlighted = ready
+            ) {
+                if (ready) {
+                    val res = StoryProgression.deliverOrder(farmState, idx)
+                    if (res != null) {
+                        addGold(res.goldEarned)
+                        updateQuestHudUi()
+                        savePlayerStateToDatabase()
+                        val lvlUp = if (res.levelsGained > 0) " 🎉 Lên Cấp ${farmState.level}!" else ""
+                        Toast.makeText(
+                            this,
+                            "🚚 Giao thành công cho ${res.order.npcName}: +${res.goldEarned}🪙 +${res.xpEarned}XP!$lvlUp",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        handle.dismiss()
+                        openHouseOrdersDialog()
+                    }
+                } else {
+                    Toast.makeText(
+                        this,
+                        "Chưa đủ nguyên liệu! Hãy ra Nông trại 🌾 thu hoạch, câu cá hoặc nấu ăn nhé.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        }
+
+        handle.footer.visibility = View.VISIBLE
+        handle.footer.addView(
+            MintUi.pillButton(this, "📖 Nhật Ký", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
+                handle.dismiss()
+                openStoryAndVillageHub()
+            }
+        )
+        handle.footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1))
+        handle.footer.addView(
+            MintUi.pillButton(this, "🌾 Ra Nông Trại", MintUi.MINT_PRIMARY, Color.WHITE) {
+                handle.dismiss()
+                openFarm()
+            }
+        )
+        handle.show()
+    }
+
+    private fun openRoomTravelDialog() {
+        val handle = MintUi.createDialog(
+            context = this,
+            title = "🗺️ Sơ Đồ Biệt Thự Mèo",
+            subtitleBadge = "🪙 $goldCount",
+            maxWidthDp = 460f
+        )
+        handle.body.addView(MintUi.infoBox(this, "Chạm vào phòng bất kỳ để di chuyển nhanh hoặc mở khóa phòng mới:"))
+
+        RoomType.entries.forEach { room ->
+            val unlocked = farmState.isRoomUnlocked(room)
+            val isHere = gameView.currentRoom == room
+            val sub = when {
+                isHere -> "Bạn đang ở trong căn phòng này"
+                unlocked -> "Đã mở khóa — Chạm để bước vào ngay"
+                else -> "Mở miễn phí khi xong Chương ${room.unlockChapterHint} hoặc mở sớm với ${room.unlockGoldCost} 🪙"
+            }
+            val badge = when {
+                isHere -> "📍 Hiện tại"
+                unlocked -> "Vào phòng ❯"
+                else -> "🔒 ${room.unlockGoldCost} 🪙"
+            }
+            MintUi.addActionRowCard(
+                context = this,
+                parent = handle.body,
+                iconText = room.icon,
+                titleText = room.title,
+                subtitleText = sub,
+                trailingBadge = badge,
+                highlighted = unlocked && !isHere
+            ) {
+                handle.dismiss()
+                if (unlocked) {
+                    gameView.switchToRoom(room, 0.50f, 0.62f, false)
+                    updateQuestHudUi()
+                    savePlayerStateToDatabase()
+                } else {
+                    onLockedRoomTapped(room)
+                }
+            }
+        }
         handle.show()
     }
 
@@ -1056,8 +1066,16 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         }
         handle.body.addView(MintUi.infoBox(this, msg))
 
+        handle.footer.visibility = View.VISIBLE
+        handle.footer.addView(
+            MintUi.pillButton(this, "📖 Xem Cốt Truyện", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
+                handle.dismiss()
+                openStoryAndVillageHub()
+            }
+        )
+        handle.footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1))
+
         if (goldCount >= room.unlockGoldCost) {
-            handle.footer.visibility = View.VISIBLE
             handle.footer.addView(
                 MintUi.pillButton(this, "🔓 Mở Ngay (${room.unlockGoldCost} 🪙)", MintUi.MINT_PRIMARY, Color.WHITE) {
                     val spent = farmState.unlockRoomWithGold(room, goldCount)
@@ -1065,11 +1083,18 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                     if (spent != null) {
                         goldCount -= spent
                         updateGoldUi()
-                        gameView.enterUnlockedDoor(room)
+                        gameView.switchToRoom(room, 0.50f, 0.62f, false)
                         updateQuestHudUi()
                         savePlayerStateToDatabase()
                         Toast.makeText(this, "🎉 Đã mở khóa ${room.icon} ${room.title}!", Toast.LENGTH_SHORT).show()
                     }
+                }
+            )
+        } else {
+            handle.footer.addView(
+                MintUi.pillButton(this, "🌾 Kiếm Vàng", MintUi.MINT_PRIMARY, Color.WHITE) {
+                    handle.dismiss()
+                    openFarm()
                 }
             )
         }
@@ -1443,6 +1468,8 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
     override fun onRoomChanged(newRoom: RoomType) {
         tvCatStatus.text = "${newRoom.icon} ${gameView.catState.icon}"
+        val isSubRoom = newRoom != RoomType.LIVING_ROOM
+        btnExitBathroom.visibility = if (isSubRoom) View.VISIBLE else View.GONE
         updateQuestHudUi()
         savePlayerStateToDatabase()
     }

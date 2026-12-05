@@ -95,19 +95,6 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/btnExitBathroom"
-            android:layout_width="44dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
-            android:background="@drawable/bg_hud_pill"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:text="🚪"
-            android:textColor="#FFD54F"
-            android:textSize="18sp"
-            android:visibility="gone" />
     </LinearLayout>
 
     <!-- Top-Right: Zoom Controls & Rotate -->
@@ -355,30 +342,6 @@
             </LinearLayout>
 
             <TextView
-                android:id="@+id/btnInfoOpenWardrobe"
-                android:layout_width="40dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_mint_icon_btn"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="👕"
-                android:textSize="16sp" />
-
-            <TextView
-                android:id="@+id/btnInfoGoBathRoom"
-                android:layout_width="40dp"
-                android:layout_height="36dp"
-                android:layout_marginEnd="6dp"
-                android:background="@drawable/bg_tab_selected"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center"
-                android:text="🚿"
-                android:textSize="16sp" />
-
-            <TextView
                 android:id="@+id/btnCloseCatInfo"
                 android:layout_width="36dp"
                 android:layout_height="36dp"
@@ -526,9 +489,10 @@
         android:id="@+id/cardShopModal"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginHorizontal="64dp"
+        android:layout_marginHorizontal="16dp"
         android:layout_marginVertical="16dp"
         android:background="@drawable/bg_cat_info_card"
+        android:clipToOutline="true"
         android:elevation="16dp"
         android:orientation="vertical"
         android:padding="16dp"
@@ -536,6 +500,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintWidth_max="760dp"
         app:layout_constraintTop_toTopOf="parent">
 
         <!-- Modal Header -->
@@ -574,6 +539,7 @@
                 android:layout_height="36dp"
                 android:background="@drawable/bg_mint_icon_btn"
                 android:clickable="true"
+                android:contentDescription="Đóng"
                 android:focusable="true"
                 android:gravity="center"
                 android:text="✕"
@@ -666,12 +632,16 @@
             android:layout_height="0dp"
             android:layout_marginTop="10dp"
             android:layout_weight="1"
-            android:clipToPadding="false"
-            android:horizontalSpacing="10dp"
-            android:numColumns="4"
-            android:paddingBottom="10dp"
+            android:clipChildren="true"
+            android:clipToPadding="true"
+            android:columnWidth="104dp"
+            android:fadingEdgeLength="18dp"
+            android:horizontalSpacing="8dp"
+            android:numColumns="auto_fit"
+            android:overScrollMode="never"
+            android:requiresFadingEdge="vertical"
             android:stretchMode="columnWidth"
-            android:verticalSpacing="10dp" />
+            android:verticalSpacing="8dp" />
     </LinearLayout>
 
     <!-- Bottom-Center: Furniture Placement Mode Toolbar -->

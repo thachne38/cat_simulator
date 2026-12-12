@@ -19,29 +19,31 @@ class FarmStateTest {
     }
     @Test fun plantingRejectsOccupiedPlotsAndInsufficientGold() {
         val farm = FarmState()
-        assertFalse(farm.plant(0, FarmCrop.CARROT, 7, 1000))
+        assertFalse(farm.plant(0, FarmCrop.CARROT, 9, 1000))
         assertNull(farm.plots[0])
-        assertFalse(farm.plant(0, FarmCrop.CARROT, 8, 1000))
+        assertFalse(farm.plant(0, FarmCrop.CARROT, 10, 1000))
         farm.tilled.add(0)
-        assertFalse(farm.plant(0, FarmCrop.CARROT, 7, 1000))
-        assertTrue(farm.plant(0, FarmCrop.CARROT, 8, 1000))
+        assertFalse(farm.plant(0, FarmCrop.CARROT, 9, 1000))
+        assertTrue(farm.plant(0, FarmCrop.CARROT, 10, 1000))
         assertFalse(farm.plant(0, FarmCrop.CORN, 100, 2000))
         assertEquals(FarmCrop.CARROT, farm.plots[0]?.crop)
         assertFalse(farm.plant(-1, FarmCrop.CARROT, 100, 1000))
     }
 
-    @Test fun harvestUsesElapsedTimeAndCannotBeClaimedTwice() {
+    @Test fun harvestUsesElapsedTimeAndPerCropBalancedYield() {
         val farm = FarmState()
         farm.tilled.add(0)
-        farm.plant(0, FarmCrop.CARROT, 8, 1000)
+        farm.plant(0, FarmCrop.CARROT, 10, 1000)
         assertNull(farm.harvest(0, 60999))
         assertEquals(FarmCrop.CARROT, farm.harvest(0, 61000))
-        assertEquals(3, farm.produce[FarmCrop.CARROT])
+        assertEquals(FarmCrop.CARROT.harvestYield, farm.produce[FarmCrop.CARROT])
         assertNull(farm.harvest(0, 999999))
-        assertEquals(3, farm.produce[FarmCrop.CARROT])
-        assertFalse(farm.plant(0, FarmCrop.PUMPKIN, 16, 1000000))
+        assertEquals(FarmCrop.CARROT.harvestYield, farm.produce[FarmCrop.CARROT])
+        assertFalse(farm.plant(0, FarmCrop.PUMPKIN, 22, 1000000))
         farm.tilled.add(0)
-        assertTrue(farm.plant(0, FarmCrop.PUMPKIN, 16, 1000000))
+        assertTrue(farm.plant(0, FarmCrop.PUMPKIN, 22, 1000000))
+        // Rare endgame crop yields 1 unit to prevent late-game inflation
+        assertEquals(1, FarmCrop.ROYAL_CATNIP.harvestYield)
     }
 
     @Test fun backwardsClockDoesNotCompleteCropEarly() {
@@ -64,5 +66,21 @@ class FarmStateTest {
         assertTrue(farm.consume(FarmMeal.CORN_PORRIDGE))
         assertFalse(farm.consume(FarmMeal.CORN_PORRIDGE))
         assertEquals(0, farm.meals[FarmMeal.CORN_PORRIDGE])
+    }
+
+    @Test fun lockedPlotZonesBlockPlantingUntilUnlockedWithGold() {
+        val farm = FarmState()
+        assertTrue(farm.isPlotUnlocked(0))
+        assertFalse(farm.isPlotUnlocked(6)) // WEST zone starts locked
+        assertFalse(farm.isPlotUnlocked(12)) // EAST zone starts locked
+        assertFalse(farm.isPlotUnlocked(18)) // SOUTH zone starts locked
+
+        farm.tilled.add(6)
+        assertFalse(farm.plant(6, FarmCrop.CARROT, 500, 1000))
+        assertNull(farm.unlockZone(FarmPlotZone.WEST, FarmPlotZone.WEST.unlockCost - 1))
+        assertEquals(FarmPlotZone.WEST.unlockCost, farm.unlockZone(FarmPlotZone.WEST, FarmPlotZone.WEST.unlockCost))
+        assertNull(farm.unlockZone(FarmPlotZone.WEST, 999)) // cannot unlock twice
+        assertTrue(farm.isPlotUnlocked(6))
+        assertTrue(farm.plant(6, FarmCrop.CARROT, 50, 1000))
     }
 }

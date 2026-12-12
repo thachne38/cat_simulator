@@ -40,21 +40,21 @@ object MintUi {
     fun dp(context: Context, value: Float): Int =
         (value * context.resources.displayMetrics.density).roundToInt()
 
-    fun popupDrawable(context: Context, radiusDp: Float = 26f): GradientDrawable =
+    fun popupDrawable(context: Context, radiusDp: Float = 22f): GradientDrawable =
         GradientDrawable(
             GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(0xFFEDFCF8.toInt(), 0xFFD4F2EA.toInt())
+            intArrayOf(0xFFF7FEFC.toInt(), 0xFFE6F7F2.toInt())
         ).apply {
             cornerRadius = dp(context, radiusDp).toFloat()
-            setStroke(dp(context, 3f), Color.WHITE)
+            setStroke(dp(context, 2f), Color.WHITE)
         }
 
     fun cardDrawable(
         context: Context,
         fillColor: Int = CARD_WHITE,
-        strokeColor: Int = Color.WHITE,
-        radiusDp: Float = 18f,
-        strokeDp: Float = 2f
+        strokeColor: Int = 0xFFD2ECE5.toInt(),
+        radiusDp: Float = 14f,
+        strokeDp: Float = 1.2f
     ): GradientDrawable = GradientDrawable().apply {
         setColor(fillColor)
         cornerRadius = dp(context, radiusDp).toFloat()
@@ -66,8 +66,8 @@ object MintUi {
         label: String,
         fillColor: Int = MINT_PRIMARY,
         textColor: Int = Color.WHITE,
-        radiusDp: Float = 18f,
-        textSizeSp: Float = 14f,
+        radiusDp: Float = 14f,
+        textSizeSp: Float = 13f,
         onClick: () -> Unit
     ): Button = Button(context).apply {
         text = label
@@ -83,19 +83,19 @@ object MintUi {
         val bgStates = StateListDrawable().apply {
             addState(
                 intArrayOf(-android.R.attr.state_enabled),
-                cardDrawable(context, 0xFFD9EAE5.toInt(), Color.WHITE, radiusDp, 1.5f)
+                cardDrawable(context, 0xFFD9EAE5.toInt(), 0xFFC5DDD6.toInt(), radiusDp, 1f)
             )
             addState(
                 intArrayOf(),
-                cardDrawable(context, fillColor, Color.WHITE, radiusDp, 2f)
+                cardDrawable(context, fillColor, Color.WHITE, radiusDp, 1.3f)
             )
         }
-        background = RippleDrawable(ColorStateList.valueOf(0x3314423A), bgStates, null)
+        background = RippleDrawable(ColorStateList.valueOf(0x2814423A), bgStates, null)
         minWidth = 0
         minimumWidth = 0
-        minHeight = dp(context, 42f)
-        minimumHeight = dp(context, 42f)
-        setPadding(dp(context, 14f), dp(context, 9f), dp(context, 14f), dp(context, 10f))
+        minHeight = dp(context, 38f)
+        minimumHeight = dp(context, 38f)
+        setPadding(dp(context, 13f), dp(context, 7f), dp(context, 13f), dp(context, 8f))
         setOnClickListener { onClick() }
     }
 
@@ -104,34 +104,34 @@ object MintUi {
         textValue: String,
         fillColor: Int = HONEY_BG,
         textColor: Int = TEXT_GOLD,
-        textSizeSp: Float = 13f
+        textSizeSp: Float = 11.8f
     ): TextView = TextView(context).apply {
         text = textValue
         textSize = textSizeSp
         setTypeface(null, Typeface.BOLD)
         setTextColor(textColor)
         gravity = Gravity.CENTER
-        background = cardDrawable(context, fillColor, Color.WHITE, 16f, 1.8f)
-        setPadding(dp(context, 11f), dp(context, 5f), dp(context, 11f), dp(context, 5f))
+        background = cardDrawable(context, fillColor, Color.WHITE, 12f, 1.2f)
+        setPadding(dp(context, 9f), dp(context, 4f), dp(context, 9f), dp(context, 4f))
     }
 
-    fun infoBox(context: Context, content: String, textSizeSp: Float = 13.5f): TextView =
+    fun infoBox(context: Context, content: String, textSizeSp: Float = 12.5f): TextView =
         TextView(context).apply {
             text = content
             textSize = textSizeSp
             setTextColor(TEXT_SECONDARY)
-            setLineSpacing(0f, 1.22f)
-            background = cardDrawable(context, 0xFFF2FBF8.toInt(), Color.WHITE, 16f, 1.5f)
-            setPadding(dp(context, 13f), dp(context, 10f), dp(context, 13f), dp(context, 10f))
+            setLineSpacing(0f, 1.24f)
+            background = cardDrawable(context, 0xFFF2FBF8.toInt(), 0xFFD3ECE5.toInt(), 13f, 1f)
+            setPadding(dp(context, 12f), dp(context, 9f), dp(context, 12f), dp(context, 9f))
         }
 
     fun sectionLabel(context: Context, title: String): TextView =
         TextView(context).apply {
             text = title
-            textSize = 14f
+            textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(TEXT_PRIMARY)
-            setPadding(dp(context, 4f), dp(context, 8f), dp(context, 4f), dp(context, 4f))
+            setPadding(dp(context, 2f), dp(context, 10f), dp(context, 2f), dp(context, 4f))
         }
 
     fun addScrollableBody(card: LinearLayout, body: LinearLayout) {
@@ -185,10 +185,10 @@ object MintUi {
 
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            background = popupDrawable(context, 26f)
+            background = popupDrawable(context, 22f)
             clipToOutline = true
             elevation = dp(context, 10f).toFloat()
-            setPadding(dp(context, 18f), dp(context, 13f), dp(context, 18f), dp(context, 15f))
+            setPadding(dp(context, 16f), dp(context, 12f), dp(context, 16f), dp(context, 14f))
         }
 
         // Header Row
@@ -198,9 +198,10 @@ object MintUi {
         }
         val tvTitle = TextView(context).apply {
             text = title
-            textSize = 18.5f
+            textSize = 16.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(TEXT_PRIMARY)
+            maxLines = 1
         }
         header.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
@@ -210,7 +211,7 @@ object MintUi {
                 LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = if (cancelable) dp(context, 8f) else 0 }
+                ).apply { marginEnd = if (cancelable) dp(context, 6f) else 0 }
             )
         }
 
@@ -218,27 +219,27 @@ object MintUi {
             val closeBtn = TextView(context).apply {
                 text = "✕"
                 contentDescription = "Đóng"
-                textSize = 15f
+                textSize = 14f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(TEXT_PRIMARY)
                 gravity = Gravity.CENTER
-                background = cardDrawable(context, MINT_SECONDARY, Color.WHITE, 18f, 2f)
+                background = cardDrawable(context, MINT_SECONDARY, Color.WHITE, 16f, 1.2f)
                 setOnClickListener {
                     onClose?.invoke()
                     dialog.dismiss()
                 }
             }
-            header.addView(closeBtn, LinearLayout.LayoutParams(dp(context, 36f), dp(context, 36f)))
+            header.addView(closeBtn, LinearLayout.LayoutParams(dp(context, 32f), dp(context, 32f)))
         }
         card.addView(header)
 
-        // Subtle white divider line
+        // Subtle divider line
         val divider = View(context).apply {
-            setBackgroundColor(0x99FFFFFF.toInt())
+            setBackgroundColor(0x88CBE8DF.toInt())
         }
-        card.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1.5f)).apply {
-            topMargin = dp(context, 10f)
-            bottomMargin = dp(context, 10f)
+        card.addView(divider, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1f)).apply {
+            topMargin = dp(context, 8f)
+            bottomMargin = dp(context, 8f)
         })
 
         val body = LinearLayout(context).apply {
@@ -296,10 +297,10 @@ object MintUi {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            val fill = if (highlighted) CARD_READY else CARD_WHITE
-            val stroke = if (highlighted) MINT_PRIMARY else Color.WHITE
-            background = cardDrawable(context, fill, stroke, 18f, if (highlighted) 2.2f else 2f)
-            setPadding(dp(context, 12f), dp(context, 10f), dp(context, 12f), dp(context, 10f))
+            val fill = if (highlighted) CARD_READY else Color.WHITE
+            val stroke = if (highlighted) MINT_PRIMARY else 0xFFD5ECE6.toInt()
+            background = cardDrawable(context, fill, stroke, 14f, if (highlighted) 1.6f else 1f)
+            setPadding(dp(context, 10f), dp(context, 9f), dp(context, 10f), dp(context, 9f))
             if (onClick != null) {
                 isClickable = true
                 isFocusable = true
@@ -309,13 +310,13 @@ object MintUi {
 
         val iconBadge = TextView(context).apply {
             text = iconText
-            textSize = 20f
+            textSize = 18f
             gravity = Gravity.CENTER
             includeFontPadding = false
-            background = cardDrawable(context, 0xFFE3F7F1.toInt(), Color.WHITE, 14f, 1.5f)
+            background = cardDrawable(context, 0xFFEBF9F5.toInt(), 0xFFD5ECE6.toInt(), 11f, 1f)
         }
-        row.addView(iconBadge, LinearLayout.LayoutParams(dp(context, 44f), dp(context, 44f)).apply {
-            marginEnd = dp(context, 12f)
+        row.addView(iconBadge, LinearLayout.LayoutParams(dp(context, 38f), dp(context, 38f)).apply {
+            marginEnd = dp(context, 10f)
         })
 
         val textCol = LinearLayout(context).apply {
@@ -323,16 +324,16 @@ object MintUi {
         }
         textCol.addView(TextView(context).apply {
             text = titleText
-            textSize = 15f
+            textSize = 13.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(TEXT_PRIMARY)
         })
         if (!subtitleText.isNullOrBlank()) {
             textCol.addView(TextView(context).apply {
                 text = subtitleText
-                textSize = 12.5f
+                textSize = 11.8f
                 setTextColor(TEXT_SECONDARY)
-                setLineSpacing(0f, 1.15f)
+                setLineSpacing(0f, 1.16f)
             }.apply {
                 setPadding(0, dp(context, 2f), 0, 0)
             })
@@ -343,7 +344,7 @@ object MintUi {
             val badgeFill = if (highlighted) MINT_PRIMARY else HONEY_BG
             val badgeText = if (highlighted) Color.WHITE else TEXT_GOLD
             row.addView(
-                badgeView(context, trailingBadge, badgeFill, badgeText, 12.5f),
+                badgeView(context, trailingBadge, badgeFill, badgeText, 11.5f),
                 LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
                     marginStart = dp(context, 8f)
                 }
@@ -351,7 +352,7 @@ object MintUi {
         }
 
         parent.addView(row, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(context, 7f)
+            topMargin = dp(context, 6f)
         })
         return row
     }

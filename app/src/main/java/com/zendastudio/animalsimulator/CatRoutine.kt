@@ -35,13 +35,16 @@ internal object CatRoutine {
         canEat: Boolean,
         canNap: Boolean,
         hasToy: Boolean,
-        random: Random
+        random: Random,
+        playBonus: Int = 0,
+        napBonus: Int = 0,
+        loungeBonus: Int = 0
     ): Activity {
-        val eat = if (canEat && hunger >= 18) period.mealWeight + hunger / 2 else 0
-        val nap = if (canNap && energy < 95) period.napWeight + (100 - energy) / 3 else 0
-        val play = if (hasToy && energy >= 20) period.playWeight + (100 - happiness) / 4 else 0
-        val lounge = period.loungeWeight
-        val explore = period.exploreWeight
+        val eat = if (canEat && hunger >= 18) (period.mealWeight + hunger / 2).coerceAtLeast(1) else 0
+        val nap = if (canNap && energy < 95) (period.napWeight + (100 - energy) / 3 + napBonus).coerceAtLeast(1) else 0
+        val play = if (hasToy && energy >= 20) (period.playWeight + (100 - happiness) / 4 + playBonus).coerceAtLeast(1) else 0
+        val lounge = (period.loungeWeight + loungeBonus).coerceAtLeast(2)
+        val explore = period.exploreWeight.coerceAtLeast(2)
         val roll = random.nextInt(eat + nap + play + lounge + explore)
         return when {
             roll < eat -> Activity.EAT

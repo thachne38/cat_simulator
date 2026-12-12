@@ -33,71 +33,86 @@
         <LinearLayout
             android:id="@+id/btnGoldPill"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="36dp"
             android:background="@drawable/bg_hud_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="14dp">
+            android:paddingHorizontal="11dp">
 
             <TextView
                 android:id="@+id/tvGold"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="🪙 600"
-                android:textColor="#FFD54F"
-                android:textSize="14sp"
+                android:text="🪙 220"
+                android:textColor="#8A520F"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/btnCatStatusPill"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_hud_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="12dp">
+            android:paddingHorizontal="10dp">
 
             <TextView
                 android:id="@+id/tvCatStatus"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="🏠 🐱"
-                android:textColor="#FFF8E1"
-                android:textSize="16sp"
+                android:textColor="#14423A"
+                android:textSize="13sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
         <LinearLayout
             android:id="@+id/btnQuestPill"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
-            android:layout_marginStart="8dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
             android:background="@drawable/bg_hud_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingHorizontal="12dp">
+            android:paddingHorizontal="10dp">
 
             <TextView
                 android:id="@+id/tvLevelQuest"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="⭐ Lv.1 • 📖 C1"
-                android:textColor="#FFE082"
-                android:textSize="13sp"
+                android:textColor="#14423A"
+                android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
 
+        <TextView
+            android:id="@+id/btnDailyRewards"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingHorizontal="10dp"
+            android:text="🎁 Ngày"
+            android:textColor="#8A520F"
+            android:textSize="12.5sp"
+            android:textStyle="bold" />
+
     </LinearLayout>
 
-    <!-- Top-Right: Zoom Controls & Rotate -->
+    <!-- Top-Right: Play Toy, Camera, Zoom, Rotate & Settings -->
     <LinearLayout
         android:id="@+id/topRightBar"
         android:layout_width="wrap_content"
@@ -110,56 +125,95 @@
         app:layout_constraintTop_toTopOf="parent">
 
         <TextView
+            android:id="@+id/btnWandPlay"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:contentDescription="Cần câu lông vũ chơi cùng mèo"
+            android:text="🪶"
+            android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/btnSnapPhoto"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:contentDescription="Chụp ảnh Polaroid kỷ niệm"
+            android:text="📷"
+            android:textSize="15sp" />
+
+        <TextView
             android:id="@+id/btnZoomOut"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="34dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="5dp"
             android:background="@drawable/bg_hud_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:text="➖"
-            android:textColor="#FFE0B2"
-            android:textSize="14sp" />
+            android:textColor="#14423A"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/btnZoomReset"
             android:layout_width="wrap_content"
-            android:layout_height="40dp"
+            android:layout_height="36dp"
             android:layout_marginHorizontal="4dp"
             android:background="@drawable/bg_hud_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
-            android:paddingHorizontal="10dp"
+            android:paddingHorizontal="8dp"
             android:text="100%"
-            android:textColor="#FFD54F"
-            android:textSize="12sp"
+            android:textColor="#14423A"
+            android:textSize="11.5sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/btnZoomIn"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
+            android:layout_width="34dp"
+            android:layout_height="36dp"
             android:background="@drawable/bg_hud_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:text="➕"
-            android:textColor="#FFE0B2"
-            android:textSize="14sp" />
+            android:textColor="#14423A"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/btnRotateScreen"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:layout_marginStart="6dp"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="5dp"
             android:background="@drawable/bg_hud_pill"
             android:clickable="true"
             android:focusable="true"
             android:gravity="center"
             android:text="🔄"
-            android:textColor="#FFE0B2"
-            android:textSize="16sp" />
+            android:textColor="#14423A"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/btnSettings"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="5dp"
+            android:background="@drawable/bg_hud_pill"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:contentDescription="Cài đặt âm thanh, thời tiết và nhân vật"
+            android:text="⚙️"
+            android:textSize="15sp" />
     </LinearLayout>
 
     <!-- Left Side Menu -->
@@ -263,6 +317,20 @@
             android:textSize="22sp" />
 
         <TextView
+            android:id="@+id/btnPark"
+            android:layout_width="54dp"
+            android:layout_height="54dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_side_icon_btn"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:contentDescription="Dắt mèo đi dạo Công Viên và nhận nuôi mèo con"
+            android:text="🌳"
+            android:textColor="#FFD54F"
+            android:textSize="22sp" />
+
+        <TextView
             android:id="@+id/btnStoryHud"
             android:layout_width="54dp"
             android:layout_height="54dp"
@@ -325,11 +393,12 @@
                 android:orientation="vertical">
 
                 <TextView
+                    android:id="@+id/tvCatInfoName"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Bé Mèo Cưng"
+                    android:text="🍼 Bé Cam • Ngày 1"
                     android:textColor="#14423A"
-                    android:textSize="16sp"
+                    android:textSize="15.5sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -482,6 +551,32 @@
                 android:textSize="12.5sp"
                 android:textStyle="bold" />
         </LinearLayout>
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:gravity="center"
+            android:text="💡 Vuốt nhẹ lên mèo khi zoom gần để gãi cằm rừ rừ~"
+            android:textColor="#45736A"
+            android:textSize="11.5sp" />
+
+        <TextView
+            android:id="@+id/btnOpenCatJournal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:background="@drawable/bg_tab_selected"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:minHeight="40dp"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="8dp"
+            android:text="🐾 Sổ Tay Đàn Mèo &amp; Đi Công Viên"
+            android:textColor="#FFFFFF"
+            android:textSize="13sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <!-- MINT MODAL: SHOPPING, BAG & CAT FASHION WARDROBE -->

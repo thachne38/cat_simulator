@@ -8,17 +8,24 @@ enum class FarmCrop(
     val seedPrice: Int,
     val growSeconds: Int,
     val minLevel: Int = 1,
-    val xpReward: Int = 10
+    val xpReward: Int = 10,
+    val harvestYield: Int = 2
 ) {
-    CARROT("Cà rốt", "🥕", 8, 60, 1, 8),
-    CORN("Bắp", "🌽", 12, 120, 1, 12),
-    PUMPKIN("Bí đỏ", "🎃", 16, 180, 1, 16),
-    OATS("Yến mạch", "🌾", 10, 120, 1, 10),
-    CAT_GRASS("Cỏ mèo", "🌿", 7, 60, 1, 8),
-    TOMATO("Cà chua", "🍅", 14, 90, 2, 15),
-    SWEET_POTATO("Khoai lang", "🍠", 18, 150, 3, 20),
-    STRAWBERRY("Dâu tây", "🍓", 24, 180, 4, 26),
-    ROYAL_CATNIP("Bạc hà hoàng gia", "✨", 30, 210, 5, 34)
+    CARROT("Cà rốt", "🥕", 10, 60, 1, 8, 2),
+    CAT_GRASS("Cỏ mèo", "🌿", 8, 55, 1, 7, 2),
+    SUNFLOWER("Hoa hướng dương", "🌻", 14, 95, 1, 11, 2),
+    OATS("Yến mạch", "🌾", 12, 100, 1, 10, 3),
+    CORN("Bắp", "🌽", 15, 120, 1, 12, 2),
+    PUMPKIN("Bí đỏ", "🎃", 22, 180, 1, 16, 2),
+    TOMATO("Cà chua", "🍅", 20, 120, 2, 15, 2),
+    TULIP("Hoa tulip", "🌷", 18, 130, 2, 16, 2),
+    SWEET_POTATO("Khoai lang", "🍠", 26, 165, 3, 20, 2),
+    GARDEN_ROSE("Hoa hồng vườn", "🌹", 28, 175, 3, 22, 2),
+    STRAWBERRY("Dâu tây", "🍓", 36, 210, 4, 26, 2),
+    ROYAL_CATNIP("Bạc hà hoàng gia", "✨", 48, 270, 5, 35, 1);
+
+    /** Balanced per-unit raw crop value used to keep order & meal pricing inflation-free. */
+    val unitValue: Int get() = ((seedPrice + harvestYield - 1) / harvestYield).coerceAtLeast(4)
 }
 
 enum class PondFish(
@@ -29,10 +36,10 @@ enum class PondFish(
     val xpReward: Int,
     val baseValue: Int
 ) {
-    SHRIMP("Tôm sông", "🦐", 1, 40, 10, 16),
-    SALMON("Cá hồi", "🐟", 1, 32, 14, 24),
-    TUNA("Cá ngừ", "🐠", 2, 20, 20, 34),
-    GOLDEN_KOI("Cá chép vàng", "🐡", 4, 8, 36, 65)
+    SHRIMP("Tôm sông", "🦐", 1, 42, 9, 10),
+    SALMON("Cá hồi", "🐟", 1, 32, 13, 16),
+    TUNA("Cá ngừ", "🐠", 2, 19, 18, 24),
+    GOLDEN_KOI("Cá chép vàng", "🐡", 4, 7, 32, 42)
 }
 
 enum class FarmMeal(
@@ -77,10 +84,69 @@ enum class FarmMeal(
         mapOf(FarmCrop.STRAWBERRY to 2, FarmCrop.ROYAL_CATNIP to 1),
         68, 35, 42,
         minLevel = 5
+    ),
+    WARM_KITTEN_MILK(
+        "Sữa ấm mèo con", "🍼",
+        mapOf(FarmCrop.OATS to 1),
+        28, 18, 22,
+        minLevel = 1
     );
 
-    val price: Int get() = nutrition + 5 + fishIngredients.entries.sumOf { (f, n) -> f.baseValue * n / 2 }
+    val price: Int
+        get() {
+            val cropCost = ingredients.entries.sumOf { (c, n) -> c.unitValue * n }
+            val fishCost = fishIngredients.entries.sumOf { (f, n) -> f.baseValue * n }
+            return (cropCost + fishCost + 8 + minLevel * 3).coerceAtLeast(16)
+        }
     val isSeafood: Boolean get() = fishIngredients.isNotEmpty()
+}
+
+enum class FarmPlotZone(
+    val zoneIndex: Int,
+    val title: String,
+    val unlockCost: Int
+) {
+    CENTER(0, "Khu Vườn Chính", 0),
+    WEST(1, "Khu Vườn Tây", 220),
+    EAST(2, "Khu Vườn Đông", 380),
+    SOUTH(3, "Khu Vườn Nam", 560);
+
+    val plotRange: IntRange get() = (zoneIndex * PLOTS_PER_ZONE) until ((zoneIndex + 1) * PLOTS_PER_ZONE)
+
+    companion object {
+        const val PLOTS_PER_ZONE = 6
+        fun fromId(id: String): FarmPlotZone? = entries.find { it.name == id }
+    }
+}
+
+enum class FlowerBouquetRecipe(
+    val title: String,
+    val icon: String,
+    val rewardItem: GameItemType,
+    val flowers: Map<FarmCrop, Int>,
+    val xpReward: Int
+) {
+    SUNFLOWER_JAR(
+        "Bình Hoa Hướng Dương",
+        "🌻",
+        GameItemType.SUNFLOWER_VASE,
+        mapOf(FarmCrop.SUNFLOWER to 2),
+        24
+    ),
+    TULIP_LAVENDER_POT(
+        "Chậu Tulip & Oải Hương",
+        "🌷",
+        GameItemType.LAVENDER,
+        mapOf(FarmCrop.TULIP to 2, FarmCrop.SUNFLOWER to 1),
+        32
+    ),
+    GARDEN_ROSE_POT(
+        "Chậu Hoa Hồng Trang Trí",
+        "🌹",
+        GameItemType.POTTED_PLANT,
+        mapOf(FarmCrop.GARDEN_ROSE to 2, FarmCrop.TULIP to 1),
+        42
+    )
 }
 
 data class FarmPlot(val crop: FarmCrop, val plantedAt: Long, val watered: Boolean = false) {
@@ -90,11 +156,12 @@ data class FarmPlot(val crop: FarmCrop, val plantedAt: Long, val watered: Boolea
 
 /** Pure game rules; callers persist successful changes together with the player's gold/stats. */
 class FarmState(
-    val plots: MutableList<FarmPlot?> = MutableList(6) { null },
+    val plots: MutableList<FarmPlot?> = MutableList(TOTAL_PLOTS) { null },
     val produce: MutableMap<FarmCrop, Int> = mutableMapOf(),
     val meals: MutableMap<FarmMeal, Int> = mutableMapOf(),
     val tilled: MutableSet<Int> = mutableSetOf(),
-    val fish: MutableMap<PondFish, Int> = mutableMapOf()
+    val fish: MutableMap<PondFish, Int> = mutableMapOf(),
+    val unlockedZones: MutableSet<FarmPlotZone> = linkedSetOf(FarmPlotZone.CENTER)
 ) {
     val bowls = mutableMapOf<Long, FarmMeal>()
 
@@ -188,8 +255,20 @@ class FarmState(
         meals[meal] = (meals[meal] ?: 0) + 1
     }
 
+    fun zoneForPlot(index: Int): FarmPlotZone? = FarmPlotZone.entries.find { index in it.plotRange }
+
+    fun isPlotUnlocked(index: Int): Boolean = zoneForPlot(index)?.let { it in unlockedZones } == true
+
+    fun unlockZone(zone: FarmPlotZone, currentGold: Int): Int? {
+        if (zone in unlockedZones) return null
+        if (currentGold < zone.unlockCost) return null
+        unlockedZones.add(zone)
+        addXp(30)
+        return zone.unlockCost
+    }
+
     fun plant(index: Int, crop: FarmCrop, gold: Int, now: Long): Boolean {
-        if (crop.minLevel > level) return false
+        if (crop.minLevel > level || !isPlotUnlocked(index)) return false
         if (index !in tilled || index !in plots.indices || plots[index] != null || gold < crop.seedPrice) return false
         tilled.remove(index)
         plots[index] = FarmPlot(crop, now, watered = false)
@@ -200,9 +279,10 @@ class FarmState(
         val plot = plots.getOrNull(index) ?: return null
         if (plot.remainingSeconds(now) > 0) return null
         plots[index] = null
-        produce[plot.crop] = (produce[plot.crop] ?: 0) + HARVEST_YIELD
+        val yieldCount = plot.crop.harvestYield
+        produce[plot.crop] = (produce[plot.crop] ?: 0) + yieldCount
         totalHarvested += 1
-        harvestedByCrop[plot.crop] = (harvestedByCrop[plot.crop] ?: 0) + HARVEST_YIELD
+        harvestedByCrop[plot.crop] = (harvestedByCrop[plot.crop] ?: 0) + yieldCount
         addXp(plot.crop.xpReward)
         return plot.crop
     }
@@ -229,6 +309,25 @@ class FarmState(
         val count = meals[meal] ?: 0
         if (count <= 0) return false
         meals[meal] = count - 1
+        return true
+    }
+
+    fun canCraftBouquet(recipe: FlowerBouquetRecipe): Boolean =
+        recipe.flowers.all { (crop, count) -> (produce[crop] ?: 0) >= count }
+
+    fun craftBouquet(recipe: FlowerBouquetRecipe): GameItemType? {
+        if (!canCraftBouquet(recipe)) return null
+        recipe.flowers.forEach { (crop, count) ->
+            produce[crop] = ((produce[crop] ?: 0) - count).coerceAtLeast(0)
+        }
+        addXp(recipe.xpReward)
+        return recipe.rewardItem
+    }
+
+    fun consumeProduce(crop: FarmCrop, count: Int = 1): Boolean {
+        val have = produce[crop] ?: 0
+        if (count <= 0 || have < count) return false
+        produce[crop] = have - count
         return true
     }
 
@@ -259,11 +358,15 @@ class FarmState(
     }
 
     companion object {
-        const val HARVEST_YIELD = 3
+        const val TOTAL_PLOTS = 24
+        const val HARVEST_YIELD = 2
         const val MAX_WATER = 4
         const val WATER_SPEEDUP_PERCENT = 40L
         const val ORDER_SLOTS = 3
 
-        fun xpRequiredForLevel(lvl: Int): Int = 60 + (lvl.coerceAtLeast(1) - 1) * 45
+        fun xpRequiredForLevel(lvl: Int): Int {
+            val n = (lvl.coerceAtLeast(1) - 1)
+            return 65 + n * 55 + n * n * 10
+        }
     }
 }

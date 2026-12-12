@@ -104,10 +104,10 @@ object StoryProgression {
             title = "Chương 1: Khởi Đầu Ấm Áp",
             narrator = "🐻 Bác Gấu Trưởng Làng",
             storyText = "Chào mừng bạn và bé mèo đến với Làng Mèo! Khu vườn nhỏ sau nhà đã ngủ yên từ lâu — hãy múc nước giếng tưới cây, thu hoạch mùa vụ đầu tiên và nhóm lửa Nhà Bếp nhé.",
-            rewardGold = 200,
-            rewardXp = 60,
+            rewardGold = 90,
+            rewardXp = 50,
             unlockRoom = RoomType.DINING_ROOM,
-            rewardLabel = "+200 🪙  •  +60 XP  •  Mở khóa Phòng Ăn 🍽️",
+            rewardLabel = "+90 🪙  •  +50 XP  •  Mở khóa Phòng Ăn 🍽️",
             evaluateGoals = { farm, _ ->
                 listOf(
                     QuestGoalProgress("🌾", "Thu hoạch 2 vụ cây tại nông trại", farm.totalHarvested.coerceAtMost(2), 2),
@@ -121,17 +121,18 @@ object StoryProgression {
             icon = "🍽️",
             title = "Chương 2: Hương Thơm Phòng Ăn",
             narrator = "🐰 Cô Thỏ Tiệm Bánh",
-            storyText = "Phòng Ăn mới đã mở cửa! Hàng xóm quanh làng bắt đầu ghé bảng đen trước bếp để gửi đơn đặt hàng. Hãy dọn bữa cho mèo cưng và giao những chuyến hàng đầu tiên!",
-            rewardGold = 280,
-            rewardXp = 90,
+            storyText = "Phòng Ăn mới đã mở cửa! Hàng xóm quanh làng bắt đầu ghé bảng đen trước bếp để gửi đơn đặt hàng. Hãy chăm sóc vườn tược, dọn bữa cho mèo cưng và giao những chuyến hàng đầu tiên!",
+            rewardGold = 140,
+            rewardXp = 85,
             bonusItems = mapOf(GameItemType.FRIDGE_CREAM to 1),
-            rewardLabel = "+280 🪙  •  +90 XP  •  Tặng Tủ Lạnh Kem 🧊",
+            rewardLabel = "+140 🪙  •  +85 XP  •  Tặng Tủ Lạnh Kem 🧊",
             evaluateGoals = { farm, _ ->
                 val visitedDining = if (RoomType.DINING_ROOM in farm.visitedRooms) 1 else 0
                 listOf(
                     QuestGoalProgress("🚪", "Bước vào khám phá Phòng Ăn mới", visitedDining, 1),
-                    QuestGoalProgress("🥣", "Đổ thức ăn vào bát cho mèo 2 lần", farm.totalMealsFed.coerceAtMost(2), 2),
-                    QuestGoalProgress("📦", "Hoàn thành 2 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(2), 2)
+                    QuestGoalProgress("🌾", "Thu hoạch tổng cộng 5 vụ cây", farm.totalHarvested.coerceAtMost(5), 5),
+                    QuestGoalProgress("🥣", "Đổ thức ăn vào bát cho mèo 3 lần", farm.totalMealsFed.coerceAtMost(3), 3),
+                    QuestGoalProgress("📦", "Hoàn thành 3 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(3), 3)
                 )
             }
         ),
@@ -140,18 +141,19 @@ object StoryProgression {
             icon = "🎣",
             title = "Chương 3: Bí Mật Bên Ao Cá",
             narrator = "🦉 Ông Cú Thông Thái",
-            storyText = "Phía sau hàng rào vườn có lối mòn dẫn ra cầu gỗ bên Ao Cá xanh ngắt! Hãy thử tài câu cá tươi và kết hợp cùng giống cây mới để nấu đại tiệc hải sản.",
-            rewardGold = 400,
-            rewardXp = 140,
+            storyText = "Phía sau hàng rào vườn có lối mòn dẫn ra cầu gỗ bên Ao Cá xanh ngắt! Thử thách khó hơn rồi đây: hãy câu cá tươi, gieo trồng giống cây cấp cao và chế biến tiệc hải sản!",
+            rewardGold = 200,
+            rewardXp = 130,
             unlockRoom = RoomType.SUN_ROOM,
-            rewardLabel = "+400 🪙  •  +140 XP  •  Mở khóa Phòng Sân Nắng 🌿",
+            rewardLabel = "+200 🪙  •  +130 XP  •  Mở khóa Phòng Sân Nắng 🌿",
             evaluateGoals = { farm, _ ->
                 val midCrops = (farm.harvestedByCrop[FarmCrop.TOMATO] ?: 0) +
                     (farm.harvestedByCrop[FarmCrop.SWEET_POTATO] ?: 0)
                 listOf(
-                    QuestGoalProgress("🐟", "Câu được 3 chú cá/tôm ở Ao Cá", farm.totalFishCaught.coerceAtMost(3), 3),
-                    QuestGoalProgress("🍅", "Thu hoạch 3 Cà chua hoặc Khoai lang", midCrops.coerceAtMost(3), 3),
-                    QuestGoalProgress("🍣", "Nấu 1 món Hải sản tại Nhà Bếp", farm.seafoodCooked.coerceAtMost(1), 1)
+                    QuestGoalProgress("🐟", "Câu được 6 chú cá/tôm ở Ao Cá", farm.totalFishCaught.coerceAtMost(6), 6),
+                    QuestGoalProgress("🍅", "Thu hoạch 6 Cà chua hoặc Khoai lang", midCrops.coerceAtMost(6), 6),
+                    QuestGoalProgress("🍣", "Nấu 3 món Hải sản tại Nhà Bếp", farm.seafoodCooked.coerceAtMost(3), 3),
+                    QuestGoalProgress("📦", "Hoàn thành tổng cộng 6 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(6), 6)
                 )
             }
         ),
@@ -160,18 +162,19 @@ object StoryProgression {
             icon = "🌿",
             title = "Chương 4: Thiên Đường Ánh Nắng",
             narrator = "🐱 Bà Mèo Tam Thể",
-            storyText = "Phòng Sân Nắng ngập tràn ánh ban mai đã mở! Hãy trang trí không gian nghỉ dưỡng thật xinh cho bé mèo, chăm sóc bé sạch thơm và mở rộng uy tín nông trại.",
-            rewardGold = 550,
+            storyText = "Phòng Sân Nắng ngập tràn ánh ban mai đã mở! Hãy trang trí không gian nghỉ dưỡng thật ấm cúng, chăm sóc mèo cưng chu đáo và mở rộng uy tín nông trại khắp làng.",
+            rewardGold = 280,
             rewardXp = 180,
             bonusItems = mapOf(GameItemType.FISH_AQUARIUM to 1),
             unlockCosmetics = listOf(CatOutfit.ANGEL_WINGS.id),
-            rewardLabel = "+550 🪙  •  +180 XP  •  Bể Cá Cảnh 🐠 & Cánh Thiên Thần 🪽",
+            rewardLabel = "+280 🪙  •  +180 XP  •  Bể Cá Cảnh 🐠 & Cánh Thiên Thần 🪽",
             evaluateGoals = { farm, placed ->
                 val sunItems = placed.count { it.room == RoomType.SUN_ROOM }
                 listOf(
-                    QuestGoalProgress("🪑", "Đặt ít nhất 3 món nội thất ở Sân Nắng", sunItems.coerceAtMost(3), 3),
-                    QuestGoalProgress("🧶", "Chơi đùa hoặc tắm rửa cho mèo 3 lần", farm.totalCatCareActions.coerceAtMost(3), 3),
-                    QuestGoalProgress("📦", "Hoàn thành tổng cộng 6 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(6), 6)
+                    QuestGoalProgress("🪑", "Đặt ít nhất 4 món nội thất ở Sân Nắng", sunItems.coerceAtMost(4), 4),
+                    QuestGoalProgress("🧶", "Chăm sóc/chơi đùa/tắm rửa cho mèo 8 lần", farm.totalCatCareActions.coerceAtMost(8), 8),
+                    QuestGoalProgress("🍲", "Nấu tổng cộng 8 món ăn tại Nhà Bếp", farm.totalCooked.coerceAtMost(8), 8),
+                    QuestGoalProgress("📦", "Hoàn thành tổng cộng 12 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(12), 12)
                 )
             }
         ),
@@ -180,18 +183,19 @@ object StoryProgression {
             icon = "👑",
             title = "Chương 5: Huyền Thoại Biệt Thự Mèo",
             narrator = "🐻 Bác Gấu Trưởng Làng",
-            storyText = "Lễ Hội Mùa Thu của Làng Mèo đã tới! Hãy đạt Cấp độ Gắn kết 5, ươm trồng những giống cây quý hiếm bậc nhất để khắc tên vào sổ vàng Chủ Trang Trại Huyền Thoại!",
-            rewardGold = 1000,
-            rewardXp = 300,
+            storyText = "Lễ Hội Mùa Thu của Làng Mèo đã tới! Đây là thử thách đỉnh cao dành cho chủ trang trại thực thụ: đạt Cấp 6, ươm trồng giống quý hiếm và chinh phục 20 đơn hàng làng!",
+            rewardGold = 420,
+            rewardXp = 260,
             unlockCosmetics = listOf(CatFurColor.LAVENDER_PURPLE.id, CatOutfit.HERO_CAPE.id),
-            rewardLabel = "+1000 🪙  •  +300 XP  •  Lông Tím 💜 & Áo Choàng Anh Hùng 🦸",
+            rewardLabel = "+420 🪙  •  +260 XP  •  Lông Tím 💜 & Áo Choàng Anh Hùng 🦸",
             evaluateGoals = { farm, _ ->
                 val rareCrops = (farm.harvestedByCrop[FarmCrop.STRAWBERRY] ?: 0) +
                     (farm.harvestedByCrop[FarmCrop.ROYAL_CATNIP] ?: 0)
                 listOf(
-                    QuestGoalProgress("⭐", "Đạt Cấp độ Gắn kết Lv.5", farm.level.coerceAtMost(5), 5),
-                    QuestGoalProgress("🍓", "Thu hoạch 3 Dâu tây hoặc Bạc hà hoàng gia", rareCrops.coerceAtMost(3), 3),
-                    QuestGoalProgress("📦", "Hoàn thành tổng cộng 10 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(10), 10)
+                    QuestGoalProgress("⭐", "Đạt Cấp độ Gắn kết Lv.6", farm.level.coerceAtMost(6), 6),
+                    QuestGoalProgress("🍓", "Thu hoạch 8 Dâu tây hoặc Bạc hà hoàng gia", rareCrops.coerceAtMost(8), 8),
+                    QuestGoalProgress("🐟", "Câu tổng cộng 15 chú cá/tôm ở Ao Cá", farm.totalFishCaught.coerceAtMost(15), 15),
+                    QuestGoalProgress("📦", "Hoàn thành tổng cộng 20 Đơn hàng Làng Mèo", farm.ordersCompleted.coerceAtMost(20), 20)
                 )
             }
         )
@@ -231,16 +235,18 @@ object StoryProgression {
     }
 
     fun nextPrestigeTarget(farm: FarmState): Int {
-        val base = maxOf(10, farm.prestigeClaimedAtOrders)
-        return base + 5
+        val base = maxOf(20, farm.prestigeClaimedAtOrders)
+        val tier = ((base - 20) / 6).coerceAtLeast(0)
+        val step = (6 + tier * 2).coerceAtMost(14)
+        return base + step
     }
 
     fun claimPrestigeChest(farm: FarmState): ChapterRewardClaim? {
         if (!canClaimPrestigeChest(farm)) return null
         val target = nextPrestigeTarget(farm)
         farm.prestigeClaimedAtOrders = target
-        val gold = 350
-        val xp = 120
+        val gold = 180
+        val xp = 100
         val levels = farm.addXp(xp)
         return ChapterRewardClaim(
             chapterNumber = chapters.size + 1,
@@ -259,32 +265,36 @@ object StoryProgression {
         val unlockedMeals = FarmMeal.entries.filter { it.minLevel <= level }
         val unlockedFish = PondFish.entries.filter { it.minLevel <= level }
 
+        val diffTier = (level - 1).coerceIn(0, 5)
         val roll = random.nextInt(100)
         return when {
-            // Meal + side crop order
+            // Meal + side crop order (scales quantity & complexity with level)
             roll < 38 && unlockedMeals.isNotEmpty() -> {
                 val meal = unlockedMeals[random.nextInt(unlockedMeals.size)]
+                val mealQty = if (diffTier >= 3 && random.nextInt(100) < 40) 2 else 1
                 val extraCrop = unlockedCrops[random.nextInt(unlockedCrops.size)]
-                val cropQty = random.nextInt(1, 3)
-                val gold = meal.price * 2 + extraCrop.seedPrice * cropQty + 28
+                val cropQty = random.nextInt(1 + diffTier / 2, 3 + diffTier / 2)
+                val baseValue = meal.price * mealQty + extraCrop.unitValue * cropQty
+                val margin = (18 + diffTier * 4).coerceAtMost(40)
                 VillageOrder(
                     id = orderId,
                     npcIcon = villager.icon,
                     npcName = villager.npcNameWithFallback(),
                     note = quote,
                     crops = mapOf(extraCrop to cropQty),
-                    meals = mapOf(meal to 1),
-                    rewardGold = gold,
-                    rewardXp = 26 + level * 4
+                    meals = mapOf(meal to mealQty),
+                    rewardGold = baseValue + margin,
+                    rewardXp = 22 + diffTier * 5
                 )
             }
             // Fresh catch + crop order
             roll < 68 && unlockedFish.isNotEmpty() -> {
                 val chosenFish = unlockedFish[random.nextInt(unlockedFish.size)]
-                val fishQty = if (chosenFish == PondFish.GOLDEN_KOI) 1 else random.nextInt(1, 3)
+                val fishQty = if (chosenFish == PondFish.GOLDEN_KOI) 1 else random.nextInt(1, 2 + (diffTier + 1) / 2)
                 val crop = unlockedCrops[random.nextInt(unlockedCrops.size)]
-                val cropQty = random.nextInt(2, 4)
-                val gold = chosenFish.baseValue * fishQty + crop.seedPrice * cropQty + 24
+                val cropQty = random.nextInt(2 + diffTier / 2, 4 + diffTier / 2)
+                val baseValue = chosenFish.baseValue * fishQty + crop.unitValue * cropQty
+                val margin = (16 + diffTier * 4).coerceAtMost(38)
                 VillageOrder(
                     id = orderId,
                     npcIcon = villager.icon,
@@ -292,28 +302,29 @@ object StoryProgression {
                     note = quote,
                     crops = mapOf(crop to cropQty),
                     fish = mapOf(chosenFish to fishQty),
-                    rewardGold = gold,
-                    rewardXp = 24 + level * 4
+                    rewardGold = baseValue + margin,
+                    rewardXp = 20 + diffTier * 5
                 )
             }
-            // Pure harvest basket order
+            // Pure harvest basket order (more varieties & larger baskets at higher levels)
             else -> {
                 val first = unlockedCrops[random.nextInt(unlockedCrops.size)]
                 val secondCandidates = unlockedCrops.filter { it != first }
-                val cropsMap = linkedMapOf(first to random.nextInt(2, 5))
-                if (secondCandidates.isNotEmpty() && random.nextBoolean()) {
+                val cropsMap = linkedMapOf(first to random.nextInt(2 + diffTier / 2, 4 + diffTier))
+                if (secondCandidates.isNotEmpty() && (diffTier >= 1 || random.nextBoolean())) {
                     val second = secondCandidates[random.nextInt(secondCandidates.size)]
-                    cropsMap[second] = random.nextInt(2, 4)
+                    cropsMap[second] = random.nextInt(2, 3 + diffTier)
                 }
-                val baseCost = cropsMap.entries.sumOf { (c, qty) -> c.seedPrice * qty }
+                val baseValue = cropsMap.entries.sumOf { (c, qty) -> c.unitValue * qty }
+                val margin = (14 + diffTier * 4).coerceAtMost(34)
                 VillageOrder(
                     id = orderId,
                     npcIcon = villager.icon,
                     npcName = villager.name,
                     note = quote,
                     crops = cropsMap,
-                    rewardGold = baseCost + 42 + level * 6,
-                    rewardXp = 20 + level * 3
+                    rewardGold = baseValue + margin,
+                    rewardXp = 18 + diffTier * 4
                 )
             }
         }

@@ -187,54 +187,57 @@ object CatFashionRenderer {
     fun getAnchorsForPose(state: CatState, facingLeft: Boolean): CatPoseAnchors {
         return when (state) {
             CatState.IDLE, CatState.BATH_TUB, CatState.BATH_SOAP, CatState.BATH_RINSE -> CatPoseAnchors(
-                headTop = PointF(0.50f, 0.16f),
-                eyesCenter = PointF(0.50f, 0.315f),
-                neckCenter = PointF(0.50f, 0.485f),
-                backCenter = PointF(0.50f, 0.55f)
+                headTop = PointF(0.495f, 0.172f),
+                eyesCenter = PointF(0.495f, 0.325f),
+                neckCenter = PointF(0.495f, 0.492f),
+                backCenter = PointF(0.495f, 0.560f)
             )
             CatState.MOVING -> if (facingLeft) {
                 CatPoseAnchors(
-                    headTop = PointF(0.24f, 0.23f),
-                    eyesCenter = PointF(0.18f, 0.35f),
-                    neckCenter = PointF(0.28f, 0.48f),
-                    backCenter = PointF(0.53f, 0.45f),
+                    headTop = PointF(0.280f, 0.255f),
+                    eyesCenter = PointF(0.220f, 0.345f),
+                    neckCenter = PointF(0.300f, 0.485f),
+                    backCenter = PointF(0.545f, 0.455f),
                     isSideProfileLeft = true
                 )
             } else {
                 CatPoseAnchors(
-                    headTop = PointF(0.76f, 0.23f),
-                    eyesCenter = PointF(0.82f, 0.35f),
-                    neckCenter = PointF(0.72f, 0.48f),
-                    backCenter = PointF(0.47f, 0.45f),
+                    headTop = PointF(0.720f, 0.255f),
+                    eyesCenter = PointF(0.780f, 0.345f),
+                    neckCenter = PointF(0.700f, 0.485f),
+                    backCenter = PointF(0.455f, 0.455f),
                     isSideProfileRight = true
                 )
             }
             CatState.EATING -> CatPoseAnchors(
-                headTop = PointF(0.28f, 0.35f),
-                eyesCenter = PointF(0.27f, 0.55f),
-                neckCenter = PointF(0.41f, 0.55f),
-                backCenter = PointF(0.62f, 0.41f)
+                headTop = PointF(0.285f, 0.370f),
+                eyesCenter = PointF(0.278f, 0.555f),
+                neckCenter = PointF(0.435f, 0.520f),
+                backCenter = PointF(0.615f, 0.395f)
             )
             CatState.PLAYING -> CatPoseAnchors(
-                headTop = PointF(0.43f, 0.27f),
-                eyesCenter = PointF(0.39f, 0.47f),
-                neckCenter = PointF(0.44f, 0.61f),
-                backCenter = PointF(0.73f, 0.46f)
+                headTop = PointF(0.435f, 0.290f),
+                eyesCenter = PointF(0.388f, 0.485f),
+                neckCenter = PointF(0.425f, 0.635f),
+                backCenter = PointF(0.715f, 0.450f)
             )
             CatState.RELAXING, CatState.BATH_DRY -> CatPoseAnchors(
-                headTop = PointF(0.37f, 0.28f),
-                eyesCenter = PointF(0.37f, 0.44f),
-                neckCenter = PointF(0.37f, 0.58f),
-                backCenter = PointF(0.68f, 0.48f)
+                headTop = PointF(0.370f, 0.280f),
+                eyesCenter = PointF(0.370f, 0.445f),
+                neckCenter = PointF(0.370f, 0.600f),
+                backCenter = PointF(0.675f, 0.460f)
             )
             CatState.SLEEPING -> CatPoseAnchors(
-                headTop = PointF(0.34f, 0.30f),
-                eyesCenter = PointF(0.37f, 0.48f),
-                neckCenter = PointF(0.44f, 0.59f),
-                backCenter = PointF(0.64f, 0.44f)
+                headTop = PointF(0.355f, 0.300f),
+                eyesCenter = PointF(0.370f, 0.475f),
+                neckCenter = PointF(0.415f, 0.585f),
+                backCenter = PointF(0.645f, 0.435f)
             )
         }
     }
+
+    private fun isWetBathState(state: CatState): Boolean =
+        state == CatState.BATH_TUB || state == CatState.BATH_SOAP || state == CatState.BATH_RINSE
 
     /**
      * Draws back-slot accessories (Wings, Cape) behind or on the cat's back.
@@ -246,11 +249,11 @@ object CatFashionRenderer {
         facingLeft: Boolean,
         backOutfit: CatOutfit?
     ) {
-        if (backOutfit == null) return
+        if (backOutfit == null || isWetBathState(state)) return
         val anchors = getAnchorsForPose(state, facingLeft)
         val bx = catBounds.left + anchors.backCenter.x * catBounds.width()
         val by = catBounds.top + anchors.backCenter.y * catBounds.height()
-        val scale = catBounds.width() / 160f
+        val scale = catBounds.width() / 205f
         drawOutfitAt(canvas, backOutfit, bx, by, scale, anchors)
     }
 
@@ -266,8 +269,9 @@ object CatFashionRenderer {
         glassesOutfit: CatOutfit?,
         hatOutfit: CatOutfit?
     ) {
+        if (isWetBathState(state)) return
         val anchors = getAnchorsForPose(state, facingLeft)
-        val scale = catBounds.width() / 160f
+        val scale = catBounds.width() / 205f
 
         neckOutfit?.let {
             val nx = catBounds.left + anchors.neckCenter.x * catBounds.width()
@@ -296,7 +300,7 @@ object CatFashionRenderer {
         scale: Float,
         anchors: CatPoseAnchors? = null
     ) {
-        strokePaint.strokeWidth = (3f * scale).coerceAtLeast(1.8f)
+        strokePaint.strokeWidth = (2.8f * scale).coerceAtLeast(0.85f)
 
         when (outfit) {
             CatOutfit.CROWN -> {
@@ -527,6 +531,42 @@ class FashionPreviewView @JvmOverloads constructor(
             invalidate()
         }
 
+    var breed: CatBreed? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var playerStyle: PlayerStyle? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    var previewFemale: Boolean = false
+        set(value) {
+            field = value
+            invalidate()
+        }
+
+    private val previewMaleBmp: android.graphics.Bitmap by lazy {
+        android.graphics.BitmapFactory.decodeResource(
+            resources,
+            R.drawable.farm_farmer,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+        )
+    }
+
+    private val previewFemaleBmp: android.graphics.Bitmap by lazy {
+        android.graphics.BitmapFactory.decodeResource(
+            resources,
+            R.drawable.farmer_female,
+            android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+        )
+    }
+
+    private val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
     private val bgCirclePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#66C8EFE4")
         style = Paint.Style.FILL
@@ -546,6 +586,47 @@ class FashionPreviewView @JvmOverloads constructor(
         val cy = height / 2f
         val radius = min(width, height) * 0.42f
         canvas.drawCircle(cx, cy, radius, bgCirclePaint)
+
+        val currentStyle = playerStyle
+        if (currentStyle != null) {
+            val customRes = OutfitBitmapRecolorer.customFullBodyDrawable(currentStyle, previewFemale)
+            val styled = if (customRes != null) {
+                android.graphics.BitmapFactory.decodeResource(
+                    resources,
+                    customRes,
+                    android.graphics.BitmapFactory.Options().apply { inSampleSize = 2; inScaled = false }
+                )
+            } else {
+                val baseBmp = if (previewFemale) previewFemaleBmp else previewMaleBmp
+                OutfitBitmapRecolorer.recolor(baseBmp, currentStyle, previewFemale, "preview")
+            }
+            val charH = radius * 1.72f
+            val charW = charH * styled.width / styled.height.coerceAtLeast(1)
+            val footY = cy + charH * 0.50f
+            val box = RectF(cx - charW * 0.5f, footY - charH, cx + charW * 0.5f, footY)
+            canvas.drawBitmap(styled, null, box, bmpPaint)
+            return
+        }
+
+        val currentBreed = breed
+        if (currentBreed != null) {
+            val size = radius * 1.72f
+            val box = RectF(cx - size * 0.5f, cy - size * 0.48f, cx + size * 0.5f, cy + size * 0.52f)
+            val breedBmp = CatBreedSprites.getPortraitBitmap(context.assets, currentBreed)
+            CatAnimationEngine.drawAnimatedCat(
+                canvas = canvas,
+                bmp = breedBmp,
+                bounds = box,
+                state = CatState.IDLE,
+                facingLeft = false,
+                breed = currentBreed,
+                furColor = currentBreed.defaultFur,
+                timeSec = 0f,
+                drawAmbientFx = false,
+                isDedicatedBreedSprite = true
+            )
+            return
+        }
 
         val currentFur = furColor
         if (currentFur != null) {

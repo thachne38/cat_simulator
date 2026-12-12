@@ -92,45 +92,51 @@ class StoryProgressionTest {
         assertTrue(farm.isRoomUnlocked(RoomType.DINING_ROOM))
         assertEquals(1, farm.currentChapterIndex)
 
-        // Chapter 2: visit Dining Room, feed 2 bowls, complete 2 orders
+        // Chapter 2: visit Dining Room, 5 harvests, feed 3 bowls, complete 3 orders
         farm.recordRoomVisited(RoomType.DINING_ROOM)
-        farm.totalMealsFed = 2
-        farm.ordersCompleted = 2
+        farm.totalHarvested = 5
+        farm.totalMealsFed = 3
+        farm.ordersCompleted = 3
         val c2 = StoryProgression.claimCurrentChapter(farm, placed)!!
         assertTrue(c2.bonusItems.containsKey(GameItemType.FRIDGE_CREAM))
 
-        // Chapter 3: 3 fish, 3 Tomato/SweetPotato, 1 seafood meal -> Unlocks SUN_ROOM
-        farm.totalFishCaught = 3
-        farm.harvestedByCrop[FarmCrop.TOMATO] = 3
-        farm.seafoodCooked = 1
+        // Chapter 3: 6 fish, 6 Tomato/SweetPotato, 3 seafood meals, 6 orders -> Unlocks SUN_ROOM
+        farm.totalFishCaught = 6
+        farm.harvestedByCrop[FarmCrop.TOMATO] = 6
+        farm.seafoodCooked = 3
+        farm.ordersCompleted = 6
         val c3 = StoryProgression.claimCurrentChapter(farm, placed)!!
         assertEquals(RoomType.SUN_ROOM, c3.unlockedRoom)
         assertTrue(farm.isRoomUnlocked(RoomType.SUN_ROOM))
 
-        // Chapter 4: 3 items in SUN_ROOM, 3 cat care actions, 6 orders
-        repeat(3) { idx ->
+        // Chapter 4: 4 items in SUN_ROOM, 8 cat care actions, 8 cooked meals, 12 orders
+        repeat(4) { idx ->
             placed.add(PlacedItem(idx + 1L, RoomType.SUN_ROOM, GameItemType.SUN_LOUNGER, 0.5f, 0.6f))
         }
-        farm.totalCatCareActions = 3
-        farm.ordersCompleted = 6
+        farm.totalCatCareActions = 8
+        farm.totalCooked = 8
+        farm.ordersCompleted = 12
         val c4 = StoryProgression.claimCurrentChapter(farm, placed)!!
         assertTrue(c4.unlockedCosmetics.contains(CatOutfit.ANGEL_WINGS.id))
 
-        // Chapter 5: Lv.5, 3 Strawberry/Catnip, 10 orders
-        farm.level = 5
-        farm.harvestedByCrop[FarmCrop.STRAWBERRY] = 3
-        farm.ordersCompleted = 10
+        // Chapter 5: Lv.6, 8 Strawberry/Catnip, 15 fish, 20 orders
+        farm.level = 6
+        farm.harvestedByCrop[FarmCrop.STRAWBERRY] = 8
+        farm.totalFishCaught = 15
+        farm.ordersCompleted = 20
         val c5 = StoryProgression.claimCurrentChapter(farm, placed)!!
         assertEquals(5, c5.chapterNumber)
         assertNull(StoryProgression.currentChapter(farm))
 
-        // Endless Prestige Chest every +5 orders after Chapter 5
+        // Endless Prestige Chest scales progressively (20 -> 26 -> 34) with anti-inflation reward (180g)
         assertFalse(StoryProgression.canClaimPrestigeChest(farm))
-        farm.ordersCompleted = 15
+        assertEquals(26, StoryProgression.nextPrestigeTarget(farm))
+        farm.ordersCompleted = 26
         assertTrue(StoryProgression.canClaimPrestigeChest(farm))
         val chest = StoryProgression.claimPrestigeChest(farm)
         assertNotNull(chest)
-        assertEquals(350, chest!!.goldEarned)
+        assertEquals(180, chest!!.goldEarned)
         assertFalse(StoryProgression.canClaimPrestigeChest(farm))
+        assertEquals(34, StoryProgression.nextPrestigeTarget(farm))
     }
 }

@@ -9,7 +9,9 @@ import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
@@ -24,7 +26,7 @@ import kotlin.math.sin
 
 private const val HOME_PLAYER_HEIGHT = .165f
 private const val HOME_CAT_SIZE = .115f
-private const val PET_INTERACTION_DISTANCE = .075f
+private const val PET_INTERACTION_DISTANCE = .082f
 
 data class FloatingParticle(
     var u: Float,
@@ -58,6 +60,9 @@ class LivingRoomGameView @JvmOverloads constructor(
         fun onItemMovedInRoom(item: PlacedItem)
         fun onItemReturnedToBag(item: PlacedItem)
         fun onLockedRoomTapped(room: RoomType) {}
+        fun onActiveCatSelected(cat: CatProfile) {}
+        fun onMomentUnlocked(moment: CatMoment, cat: CatProfile) {}
+        fun onStageGrown(cat: CatProfile, newStage: CatLifeStage) {}
     }
 
     var eventListener: GameEventListener? = null
@@ -69,87 +74,52 @@ class LivingRoomGameView @JvmOverloads constructor(
     private val diningRoomBitmap: Bitmap by lazy { decodeSampledBitmap(R.drawable.dining_room, 1024) }
     private val sunRoomBitmap: Bitmap by lazy { decodeSampledBitmap(R.drawable.sun_room, 1024) }
 
-    // Multi-Frame Cat Animation Bitmaps (8-frame walk cycles + 4-frame action cycles)
-    private val catSitFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_sits_still, 512),
-            decodeSampledBitmap(R.drawable.cat_sits_still_2, 512)
-        )
-    }
-    private val catLeftFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_move_left, 512),
-            decodeSampledBitmap(R.drawable.cat_move_left_2, 512),
-            decodeSampledBitmap(R.drawable.cat_move_left_3, 512),
-            decodeSampledBitmap(R.drawable.cat_move_left_4, 512),
-            decodeSampledBitmap(R.drawable.cat_move_left_5, 512),
-            decodeSampledBitmap(R.drawable.cat_move_left_6, 512),
-            decodeSampledBitmap(R.drawable.cat_move_left_7, 512),
-            decodeSampledBitmap(R.drawable.cat_move_left_8, 512)
-        )
-    }
-    private val catRightFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_move_right, 512),
-            decodeSampledBitmap(R.drawable.cat_move_right_2, 512),
-            decodeSampledBitmap(R.drawable.cat_move_right_3, 512),
-            decodeSampledBitmap(R.drawable.cat_move_right_4, 512),
-            decodeSampledBitmap(R.drawable.cat_move_right_5, 512),
-            decodeSampledBitmap(R.drawable.cat_move_right_6, 512),
-            decodeSampledBitmap(R.drawable.cat_move_right_7, 512),
-            decodeSampledBitmap(R.drawable.cat_move_right_8, 512)
-        )
-    }
-    private val catEatFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_eating, 512),
-            decodeSampledBitmap(R.drawable.cat_eating_2, 512),
-            decodeSampledBitmap(R.drawable.cat_eating_3, 512),
-            decodeSampledBitmap(R.drawable.cat_eating_4, 512)
-        )
-    }
-    private val catPlayFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_playing, 512),
-            decodeSampledBitmap(R.drawable.cat_playing_2, 512),
-            decodeSampledBitmap(R.drawable.cat_playing_3, 512),
-            decodeSampledBitmap(R.drawable.cat_playing_4, 512)
-        )
-    }
-    private val catRelaxFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_relaxing, 512),
-            decodeSampledBitmap(R.drawable.cat_relaxing_2, 512)
-        )
-    }
-    private val catSleepFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_sleeping, 512),
-            decodeSampledBitmap(R.drawable.cat_sleeping_2, 512)
-        )
-    }
-    private val catBathFrames: Array<Bitmap> by lazy {
-        arrayOf(
-            decodeSampledBitmap(R.drawable.cat_bathing_1, 512),
-            decodeSampledBitmap(R.drawable.cat_bathing_2, 512)
-        )
+    private val pettingHandBmp: Bitmap by lazy {
+        decodeSampledBitmap(R.drawable.petting_hand, 256)
     }
 
     // Active Room
     var currentRoom: RoomType = RoomType.LIVING_ROOM
         private set
 
-    // Cat Fur Color & Equipped Outfits (4 slots: Hat, Glasses, Neck, Back)
-    var furColor: CatFurColor = CatFurColor.ORANGE
+    // Multi-Cat Household State (always contains >= 1 CatProfile)
+    val cats: MutableList<CatProfile> = mutableListOf(
+        CatProfile(
+            id = 1L,
+            name = "Bé Cam",
+            adoptedAtMs = System.currentTimeMillis(),
+            carePoints = 0,
+            personality = CatPersonality.AFFECTIONATE,
+            favoriteMeal = FarmMeal.WARM_KITTEN_MILK,
+            furColor = CatFurColor.ORANGE,
+            equippedHat = CatOutfit.CROWN,
+            equippedNeck = CatOutfit.RED_BOW
+        )
+    )
+    var activeCatId: Long = 1L
         private set
-    var equippedHat: CatOutfit? = CatOutfit.CROWN
-        private set
-    var equippedGlasses: CatOutfit? = null
-        private set
-    var equippedNeck: CatOutfit? = CatOutfit.RED_BOW
-        private set
-    var equippedBack: CatOutfit? = null
-        private set
+
+    val activeCat: CatProfile
+        get() = cats.firstOrNull { it.id == activeCatId } ?: cats.first()
+
+    val litterBox = LitterBoxState()
+
+    // Delegated primary properties for seamless compatibility with HUD & Wardrobe
+    val furColor: CatFurColor get() = activeCat.furColor
+    val equippedHat: CatOutfit? get() = activeCat.equippedHat
+    val equippedGlasses: CatOutfit? get() = activeCat.equippedGlasses
+    val equippedNeck: CatOutfit? get() = activeCat.equippedNeck
+    val equippedBack: CatOutfit? get() = activeCat.equippedBack
+    val catU: Float get() = activeCat.u
+    val catV: Float get() = activeCat.v
+    val facingLeft: Boolean get() = activeCat.facingLeft
+    val catState: CatState get() = activeCat.state
+    val catRoom: RoomType get() = activeCat.room
+    val dirtiness: Int get() = activeCat.dirtiness
+    val health: Int get() = activeCat.health
+    val hungerLevel: Int get() = activeCat.hunger
+    val happiness: Int get() = activeCat.happiness
+    val energy: Int get() = activeCat.energy
 
     // Floor polygons per room
     private val livingVisualPoly = arrayOf(
@@ -238,6 +208,30 @@ class LivingRoomGameView @JvmOverloads constructor(
     private var downRawY = 0f
     private var isPanningCamera = false
 
+    // Close-up Chin/Head Petting Gesture state
+    var isWandPlayMode: Boolean = false
+        private set
+    private var wandActive: Boolean = false
+    private var wandU: Float = 0.5f
+    private var wandV: Float = 0.6f
+    private var wandCatchCooldownSec: Float = 0f
+    var onCatCareDailyHook: (() -> Unit)? = null
+
+    fun toggleWandPlayMode(enable: Boolean? = null): Boolean {
+        isWandPlayMode = enable ?: !isWandPlayMode
+        wandActive = false
+        if (isWandPlayMode && isEditMode) toggleEditMode(false)
+        invalidate()
+        return isWandPlayMode
+    }
+
+    private var pettingCat: CatProfile? = null
+    private var petStrokeDistancePx = 0f
+    // Dedicated live in-room Petting Animation (player crouches & strokes cat + cat purrs blissfully!)
+    private var livePetCatId: Long = -1L
+    private var livePetTimerSec: Float = 0f
+    private var livePetHeartAccumSec: Float = 0f
+
     private val scaleDetector = ScaleGestureDetector(
         context,
         object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
@@ -257,29 +251,23 @@ class LivingRoomGameView @JvmOverloads constructor(
         }
     )
 
-    // Cat coordinates & state
-    var catU = 0.50f
-        private set
-    var catV = 0.62f
-        private set
-    var facingLeft = false
-        private set
-    var catState: CatState = CatState.IDLE
-        private set
-
+    // Player & Carry State
     var playerU = .60f
         private set
     var playerV = .66f
         private set
     private var playerLeft = true
+    private var currentAvatarRes = R.drawable.farm_farmer
+    var currentPlayerStyle: PlayerStyle = PlayerStyle.CLASSIC_COZY
+        private set
     private var motion: FarmerAnimator? = null
     private var lift = 0f
     private var pickupU = 0f
     private var pickupV = 0f
-    var carried = false
+    var carriedCatId: Long? = null
         private set
-    var catRoom = RoomType.LIVING_ROOM
-        private set
+    val carried: Boolean get() = carriedCatId != null
+
     private data class Door(val from: RoomType, val to: RoomType, val line: RoomDoorway, val arrival: PointF) {
         val point = line.center
     }
@@ -288,8 +276,12 @@ class LivingRoomGameView @JvmOverloads constructor(
         val floor = currentVisualPolygon(from)
         val start = floor[edge]
         val end = floor[(edge + 1) % floor.size]
-        return Door(from, to, RoomDoorway(RoomNavigation.Point(start.x, start.y),
-            RoomNavigation.Point(end.x, end.y), position), arrival)
+        return Door(
+            from,
+            to,
+            RoomDoorway(RoomNavigation.Point(start.x, start.y), RoomNavigation.Point(end.x, end.y), position),
+            arrival
+        )
     }
 
     private val doors = listOf(
@@ -303,44 +295,21 @@ class LivingRoomGameView @JvmOverloads constructor(
         door(RoomType.SUN_ROOM, RoomType.LIVING_ROOM, 0, .86f, PointF(.66f, .67f))
     )
     private var promptedDoor: Door? = null
-    private var plannedDoor: Door? = null
-    private val catRoute = ArrayDeque<RoomNavigation.Point>()
     private val roomNavigation = mutableMapOf<RoomType, RoomNavigation>()
     var foodStock = FarmState()
     var onBowlTapped: ((PlacedItem) -> Unit)? = null
+
     private fun usable(item: PlacedItem) =
         item.type.triggerState != null && (item.type != GameItemType.FOOD_BOWL || item.uid in foodStock.bowls)
-    private var plannedItem: PlacedItem? = null
+
     private val routineRandom = kotlin.random.Random.Default
-    private var catMessage = CatRoutine.Message.CALM
-    private var messageSeconds = 0f
-    private val bathRoutine = BathRoutine()
-    private var bathingCat = false
-    private var bathFinishedUntil = 0f
-    private var nextMealTime = 0f
-    private var nextSleepTime = 0f
-    private fun restInterval() = 4f + routineRandom.nextFloat()*11f
-    private var decisionDelay = restInterval()
-    private val petActions = listOf("Bế mèo","Chơi","Thông tin")
+    private fun restInterval() = 4f + routineRandom.nextFloat() * 10f
+    private var socialCheckCooldownSec = 6f
+
+    private val petActions = listOf("Bế mèo", "Chơi", "Vuốt ve")
     private val actionBounds = Array(3) { RectF() }
-    private var petMenuActive = false
+    private var petMenuCatId: Long? = null
     private val menuPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
-    private var catHeadX = 0f
-    private var catHeadY = 0f
-
-    fun chooseAvatar(resource: Int) {
-        motion = FarmerAnimator(resources,resource,decodeSampledBitmap(resource,512))
-        invalidate()
-    }
-
-    private fun resetCatPlan() {
-        plannedDoor = null
-        catRoute.clear()
-        plannedItem = null
-        decisionDelay = restInterval()
-    }
-
-
 
     // Joystick 360 input vector
     private var joyDx = 0f
@@ -350,28 +319,9 @@ class LivingRoomGameView @JvmOverloads constructor(
     // Tap-to-walk target
     private val playerRoute = ArrayDeque<RoomNavigation.Point>()
 
-    // Cat Stats (0..100)
-    var dirtiness = 28
-        private set
-    var health = 94
-        private set
-    var hungerLevel = 25
-        private set
-    var happiness = 90
-        private set
-    var energy = 88
-        private set
-
-    // Active Timed Action & Interacting Item
-    private var activeActionState: CatState? = null
-    private var activeInteractingItem: PlacedItem? = null
-    private var actionElapsedSec = 0f
-    private var actionDurationSec = 3.0f
-
     // Animation & timing
     private var lastFrameTimeNanos = System.nanoTime()
     private var animTimeSec = 0f
-    private var walkCycleDist = 0f
     private var statTickAccumSec = 0f
     private var catHighlightTimerSec = 0f
 
@@ -431,6 +381,8 @@ class LivingRoomGameView @JvmOverloads constructor(
         textAlign = Paint.Align.CENTER
     }
     private val effectPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val lightingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val sunbeamPath = Path()
     private val targetRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.parseColor("#99FF9800")
         style = Paint.Style.STROKE
@@ -452,10 +404,66 @@ class LivingRoomGameView @JvmOverloads constructor(
     private val floorPath = Path()
     private val safeFloorPath = Path()
 
+    fun chooseAvatar(resource: Int, style: PlayerStyle = currentPlayerStyle) {
+        currentAvatarRes = resource
+        currentPlayerStyle = style
+        motion = FarmerAnimator(resources, resource, decodeSampledBitmap(resource, 512), style)
+        invalidate()
+    }
+
+    fun setPlayerStyle(style: PlayerStyle) {
+        currentPlayerStyle = style
+        val m = motion
+        if (m != null) {
+            m.setStyle(style)
+        } else {
+            motion = FarmerAnimator(resources, currentAvatarRes, decodeSampledBitmap(currentAvatarRes, 512), style)
+        }
+        invalidate()
+    }
+
+    fun selectActiveCat(catId: Long, focusCamera: Boolean = false) {
+        val found = cats.firstOrNull { it.id == catId } ?: return
+        activeCatId = found.id
+        catHighlightTimerSec = 2.6f
+        eventListener?.onActiveCatSelected(found)
+        notifyStatsChanged()
+        if (focusCamera) {
+            if (found.room != currentRoom && foodStock.isRoomUnlocked(found.room)) {
+                switchToRoom(found.room, found.u, (found.v + 0.06f).coerceAtMost(0.80f))
+            }
+            focusOnCatWithZoom(1.38f)
+        } else {
+            invalidate()
+        }
+    }
+
+    fun addAdoptedCat(newCat: CatProfile) {
+        val safePt = clampToPolygon(0.46f + (cats.size % 3) * 0.06f, 0.63f, currentSafePolygon(newCat.room))
+        newCat.u = safePt.x
+        newCat.v = safePt.y
+        cats.add(newCat)
+        activeCatId = newCat.id
+        resolveActorPositions()
+        spawnParticle(newCat.u, newCat.v - 0.12f, "🍼 ${newCat.name}!", Color.parseColor("#FF80AB"))
+        eventListener?.onActiveCatSelected(newCat)
+        notifyStatsChanged()
+        invalidate()
+    }
+
+    private fun resetCatPlan(cat: CatProfile) {
+        cat.plannedTargetRoom = null
+        cat.route.clear()
+        cat.plannedItem = null
+        cat.socialAction = SocialAction.NONE
+        cat.socialPartnerId = -1L
+        cat.decisionDelaySec = restInterval()
+    }
+
     private fun currentVisualPolygon(room: RoomType = currentRoom): Array<PointF> = when (room) {
         RoomType.LIVING_ROOM -> livingVisualPoly
         RoomType.BED_ROOM -> bedVisualPoly
-        RoomType.BATH_ROOM -> bathVisualPoly
+        RoomType.BATH_ROOM -> bathRoomBitmap.let { bathVisualPoly }
         RoomType.DINING_ROOM -> diningVisualPoly
         RoomType.SUN_ROOM -> sunVisualPoly
     }
@@ -476,69 +484,100 @@ class LivingRoomGameView @JvmOverloads constructor(
         RoomType.SUN_ROOM -> sunRoomBitmap
     }
 
-    fun loadFromSavedState(savedPlayer: SavedPlayerState, savedItems: List<PlacedItem>) {
+    fun loadHouseholdState(
+        savedPlayer: SavedPlayerState,
+        savedCats: List<CatProfile>,
+        savedItems: List<PlacedItem>,
+        savedLitterWaste: Int = 0
+    ) {
         currentRoom = savedPlayer.currentRoom
-        catRoom = savedPlayer.catRoom
-        carried = savedPlayer.carried && catRoom == currentRoom
+        val playerPt = clampToPolygon(savedPlayer.playerU, savedPlayer.playerV, currentSafePolygon())
+        playerU = playerPt.x
+        playerV = playerPt.y
+
+        cats.clear()
+        if (savedCats.isEmpty()) {
+            cats.add(
+                CatProfile(
+                    id = 1L,
+                    name = "Bé Cam",
+                    adoptedAtMs = System.currentTimeMillis(),
+                    carePoints = 0,
+                    furColor = savedPlayer.furColor,
+                    equippedHat = savedPlayer.equippedHat,
+                    equippedGlasses = savedPlayer.equippedGlasses,
+                    equippedNeck = savedPlayer.equippedNeck,
+                    equippedBack = savedPlayer.equippedBack,
+                    room = savedPlayer.catRoom,
+                    u = savedPlayer.catU,
+                    v = savedPlayer.catV,
+                    facingLeft = savedPlayer.facingLeft,
+                    dirtiness = savedPlayer.dirtiness.coerceIn(0, 100),
+                    health = savedPlayer.health.coerceIn(0, 100),
+                    hunger = savedPlayer.hungerLevel.coerceIn(0, 100),
+                    happiness = savedPlayer.happiness.coerceIn(0, 100),
+                    energy = savedPlayer.energy.coerceIn(0, 100)
+                )
+            )
+        } else {
+            savedCats.forEach { c ->
+                val clamped = clampToPolygon(c.u, c.v, currentSafePolygon(c.room))
+                c.u = clamped.x
+                c.v = clamped.y
+                resetCatPlan(c)
+                c.bathRoutine.reset()
+                c.bathingActive = false
+                c.message = CatRoutine.Message.CALM
+                cats.add(c)
+            }
+        }
+
+        activeCatId = savedPlayer.activeCatId.takeIf { id -> cats.any { it.id == id } } ?: cats.first().id
+        val carriedCandidate = if (savedPlayer.carried) activeCat else null
+        carriedCatId = if (carriedCandidate != null && carriedCandidate.room == currentRoom) carriedCandidate.id else null
         lift = if (carried) 1f else 0f
-        val clampedCat = clampToPolygon(savedPlayer.catU, savedPlayer.catV, currentSafePolygon(catRoom))
-        catU = clampedCat.x
-        catV = clampedCat.y
-        val player = clampToPolygon(savedPlayer.playerU,savedPlayer.playerV,currentSafePolygon())
-        playerU = player.x; playerV = player.y
-        facingLeft = savedPlayer.facingLeft
-        dirtiness = savedPlayer.dirtiness.coerceIn(0, 100)
-        health = savedPlayer.health.coerceIn(0, 100)
-        hungerLevel = savedPlayer.hungerLevel.coerceIn(0, 100)
-        happiness = savedPlayer.happiness.coerceIn(0, 100)
-        energy = savedPlayer.energy.coerceIn(0, 100)
-        furColor = savedPlayer.furColor
-        catBitmapPaint.colorFilter = furColor.colorFilter
-        equippedHat = savedPlayer.equippedHat
-        equippedGlasses = savedPlayer.equippedGlasses
-        equippedNeck = savedPlayer.equippedNeck
-        equippedBack = savedPlayer.equippedBack
+
+        litterBox.wasteLevel = savedLitterWaste.coerceIn(0, 100)
         setZoomLevel(savedPlayer.zoomScale, immediate = true)
 
         allPlacedItems.clear()
         allPlacedItems.addAll(savedItems)
         roomNavigation.clear()
-        resetCatPlan()
-        resetBath()
-        catMessage = CatRoutine.Message.CALM
-        messageSeconds = 0f
-        petMenuActive = false
+        petMenuCatId = null
         playerRoute.clear()
         resolveActorPositions()
         foodStock.recordRoomVisited(currentRoom)
         eventListener?.onRoomChanged(currentRoom)
+        notifyStatsChanged()
         invalidate()
     }
 
     fun applyCatFurColor(color: CatFurColor) {
-        furColor = color
-        catBitmapPaint.colorFilter = color.colorFilter
-        spawnParticle(catU, catV - 0.13f, color.icon, Color.parseColor(color.previewHex))
+        val target = activeCat
+        target.furColor = color
+        spawnParticle(target.u, target.v - 0.13f, color.icon, Color.parseColor(color.previewHex))
         invalidate()
     }
 
     fun isOutfitEquipped(outfit: CatOutfit): Boolean {
+        val target = activeCat
         return when (outfit.slot) {
-            OutfitSlot.HAT -> equippedHat == outfit
-            OutfitSlot.GLASSES -> equippedGlasses == outfit
-            OutfitSlot.NECK -> equippedNeck == outfit
-            OutfitSlot.BACK -> equippedBack == outfit
+            OutfitSlot.HAT -> target.equippedHat == outfit
+            OutfitSlot.GLASSES -> target.equippedGlasses == outfit
+            OutfitSlot.NECK -> target.equippedNeck == outfit
+            OutfitSlot.BACK -> target.equippedBack == outfit
         }
     }
 
     fun toggleEquipOutfit(outfit: CatOutfit) {
+        val target = activeCat
         when (outfit.slot) {
-            OutfitSlot.HAT -> equippedHat = if (equippedHat == outfit) null else outfit
-            OutfitSlot.GLASSES -> equippedGlasses = if (equippedGlasses == outfit) null else outfit
-            OutfitSlot.NECK -> equippedNeck = if (equippedNeck == outfit) null else outfit
-            OutfitSlot.BACK -> equippedBack = if (equippedBack == outfit) null else outfit
+            OutfitSlot.HAT -> target.equippedHat = if (target.equippedHat == outfit) null else outfit
+            OutfitSlot.GLASSES -> target.equippedGlasses = if (target.equippedGlasses == outfit) null else outfit
+            OutfitSlot.NECK -> target.equippedNeck = if (target.equippedNeck == outfit) null else outfit
+            OutfitSlot.BACK -> target.equippedBack = if (target.equippedBack == outfit) null else outfit
         }
-        spawnParticle(catU, catV - 0.13f, outfit.icon, Color.parseColor("#FFD54F"))
+        spawnParticle(target.u, target.v - 0.13f, outfit.icon, Color.parseColor("#FFD54F"))
         invalidate()
     }
 
@@ -547,7 +586,9 @@ class LivingRoomGameView @JvmOverloads constructor(
             eventListener?.onLockedRoomTapped(newRoom)
             return
         }
-        if (currentRoom == RoomType.BATH_ROOM && newRoom != currentRoom) resetBath()
+        if (currentRoom == RoomType.BATH_ROOM && newRoom != currentRoom) {
+            cats.forEach { resetBath(it) }
+        }
         if (isEditMode) toggleEditMode(false)
         currentRoom = newRoom
         foodStock.recordRoomVisited(newRoom)
@@ -557,15 +598,18 @@ class LivingRoomGameView @JvmOverloads constructor(
         playerV = clamped.y
         playerLeft = faceLeft
         particles.clear()
-        if (carried) {
-            catRoom = newRoom
-            catU = playerU
-            catV = playerV
-            facingLeft = faceLeft
+
+        carriedCatId?.let { cid ->
+            cats.firstOrNull { it.id == cid }?.let { c ->
+                c.room = newRoom
+                c.u = playerU
+                c.v = playerV
+                c.facingLeft = faceLeft
+            }
         }
         resolveActorPositions()
         playerRoute.clear()
-        petMenuActive = false
+        petMenuCatId = null
         promptedDoor = null
         isEditMode = false
         selectedPlacedItem = null
@@ -622,17 +666,18 @@ class LivingRoomGameView @JvmOverloads constructor(
         invalidate()
     }
 
-    fun focusOnCatWithZoom(desiredZoom: Float = 1.35f) {
-        if (catRoom != currentRoom) return
+    fun focusOnCatWithZoom(desiredZoom: Float = 1.38f) {
+        val target = activeCat
+        if (target.room != currentRoom) return
         targetZoom = desiredZoom.coerceIn(minZoom, maxZoom)
         val cx = width / 2f
         val cy = height / 2f
-        val catWorldX = uToWorldX(catU)
-        val catWorldY = vToWorldY(catV) - roomRect.height() * 0.06f
+        val catWorldX = uToWorldX(target.u)
+        val catWorldY = vToWorldY(target.v) - roomRect.height() * 0.055f
         targetOffsetX = (cx - catWorldX) * targetZoom
         targetOffsetY = (cy - catWorldY) * targetZoom
         clampTargetCameraOffsets()
-        catHighlightTimerSec = 3.0f
+        catHighlightTimerSec = 3.2f
         eventListener?.onZoomChanged(targetZoom)
         invalidate()
     }
@@ -682,150 +727,206 @@ class LivingRoomGameView @JvmOverloads constructor(
             playerU = it.x
             playerV = it.y
         }
-        if (carried) {
-            catU = playerU
-            catV = playerV
-        } else {
-            navigation(catRoom).nearestClear(RoomNavigation.Point(catU, catV))?.let {
-                catU = it.x
-                catV = it.y
+        for (cat in cats) {
+            if (carriedCatId == cat.id) {
+                cat.u = playerU
+                cat.v = playerV
+            } else {
+                navigation(cat.room).nearestClear(RoomNavigation.Point(cat.u, cat.v))?.let {
+                    cat.u = it.x
+                    cat.v = it.y
+                }
             }
         }
     }
 
-    private fun findActivityItem(activity: CatState): PlacedItem? =
-        allPlacedItems.filter {
-            it.type.triggerState == activity && usable(it) && foodStock.isRoomUnlocked(it.room)
+    private fun findActivityItem(cat: CatProfile, activity: CatState): PlacedItem? =
+        allPlacedItems.filter { item ->
+            item.type.triggerState == activity &&
+                usable(item) &&
+                foodStock.isRoomUnlocked(item.room) &&
+                cats.none { other -> other.id != cat.id && other.activeInteractingItem?.uid == item.uid }
         }.minByOrNull {
-            if (it.room == catRoom) hypot(it.u - catU, it.v - catV) else 2f
+            if (it.room == cat.room) hypot(it.u - cat.u, it.v - cat.v) else 2f
         }
 
-    private fun pursue(item: PlacedItem) {
+    private fun pursue(cat: CatProfile, item: PlacedItem) {
         if (!foodStock.isRoomUnlocked(item.room)) return
-        if (item.room == RoomType.BATH_ROOM && catRoom == item.room && currentRoom == item.room &&
-            item.type.triggerState?.bathAction() != null) {
-            bathingCat = true
-            bathFinishedUntil = 0f
+        if (item.room == RoomType.BATH_ROOM && cat.room == item.room && currentRoom == item.room &&
+            item.type.triggerState?.bathAction() != null
+        ) {
+            cat.bathingActive = true
+            cat.bathFinishedUntilSec = 0f
         }
-        plannedItem = item
-        plannedDoor = if (item.room == catRoom) null else
-            doors.firstOrNull { it.from == catRoom && it.to == item.room && foodStock.isRoomUnlocked(it.to) }
-                ?: doors.firstOrNull { it.from == catRoom && it.to == RoomType.LIVING_ROOM }
-        val door = plannedDoor
-        val footprint = item.floorFootprint()
-        if (door != null) {
-            planCatWalk(door.point.x, door.point.y)
-        } else if (footprint != null) {
-            catRoute.clear()
-            catRoute.addAll(navigation(catRoom).pathToItem(RoomNavigation.Point(catU, catV), footprint))
-            if (catRoute.isEmpty()) resetCatPlan()
+        cat.socialAction = SocialAction.NONE
+        cat.plannedItem = item
+        val nextDoor = if (item.room == cat.room) null else
+            doors.firstOrNull { it.from == cat.room && it.to == item.room && foodStock.isRoomUnlocked(it.to) }
+                ?: doors.firstOrNull { it.from == cat.room && it.to == RoomType.LIVING_ROOM }
+
+        if (nextDoor != null) {
+            cat.plannedTargetRoom = nextDoor.to
+            cat.plannedDoorArrivalX = nextDoor.arrival.x
+            cat.plannedDoorArrivalY = nextDoor.arrival.y
+            planCatWalk(cat, nextDoor.point.x, nextDoor.point.y, nextDoor)
         } else {
-            planCatWalk(item.u, item.v)
+            cat.plannedTargetRoom = null
+            val footprint = item.floorFootprint()
+            if (footprint != null) {
+                cat.route.clear()
+                cat.route.addAll(navigation(cat.room).pathToItem(RoomNavigation.Point(cat.u, cat.v), footprint))
+                if (cat.route.isEmpty()) resetCatPlan(cat)
+            } else {
+                planCatWalk(cat, item.u, item.v, null)
+            }
         }
     }
 
-    private fun planCatWalk(u: Float, v: Float) {
-        val target = clampToPolygon(u, v, currentVisualPolygon(catRoom))
-        val route = navigation(catRoom).pathTo(RoomNavigation.Point(catU, catV), RoomNavigation.Point(target.x, target.y))
-        catRoute.clear()
+    private fun planCatWalk(cat: CatProfile, u: Float, v: Float, expectedDoor: Door? = null) {
+        val target = clampToPolygon(u, v, currentVisualPolygon(cat.room))
+        val route = navigation(cat.room).pathTo(RoomNavigation.Point(cat.u, cat.v), RoomNavigation.Point(target.x, target.y))
+        cat.route.clear()
         val destination = route.lastOrNull()
-        if (destination == null || plannedDoor?.line?.contains(destination) == false) {
-            resetCatPlan()
+        if (destination == null || (expectedDoor != null && !expectedDoor.line.contains(destination))) {
+            resetCatPlan(cat)
         } else {
-            catRoute.addAll(route)
+            cat.route.addAll(route)
         }
     }
 
-    private fun atItem(item: PlacedItem): Boolean {
-        if (!usable(item) || item.room != catRoom || item !in allPlacedItems) return false
-        return item.floorFootprint()?.contains(RoomNavigation.Point(catU, catV), 1.20f)
-            ?: (hypot(item.u - catU, item.v - catV) <= .055f)
+    private fun atItem(cat: CatProfile, item: PlacedItem): Boolean {
+        if (!usable(item) || item.room != cat.room || item !in allPlacedItems) return false
+        return item.floorFootprint()?.contains(RoomNavigation.Point(cat.u, cat.v), 1.24f)
+            ?: (hypot(item.u - cat.u, item.v - cat.v) <= .058f)
     }
 
-    private fun startItemTimedAction(item: PlacedItem) {
+    private fun startItemTimedAction(cat: CatProfile, item: PlacedItem) {
         val actionState = item.type.triggerState ?: return
-        if (!atItem(item)) return
+        if (!atItem(cat, item)) return
         val durationSeconds = when (actionState) {
             CatState.SLEEPING -> currentCatPeriod().napSeconds.random(routineRandom).toFloat()
-            CatState.EATING -> 3f + routineRandom.nextFloat()*4f
-            else -> 3f
+            CatState.EATING -> 3.2f + routineRandom.nextFloat() * 3.5f
+            else -> 3.2f
         }
-        startTimedAction(actionState, durationSeconds, item)
+        startTimedAction(cat, actionState, durationSeconds, item)
     }
 
-    private fun startTimedAction(actionState: CatState, durationSeconds: Float, item: PlacedItem? = null) {
-        activeInteractingItem = item
-        activeActionState = actionState
-        actionElapsedSec = 0f
-        actionDurationSec = durationSeconds
-        decisionDelay = restInterval()
-
-        setCatStateInternal(actionState)
+    private fun startTimedAction(cat: CatProfile, actionState: CatState, durationSeconds: Float, item: PlacedItem? = null) {
+        cat.activeInteractingItem = item
+        cat.activeActionState = actionState
+        cat.actionElapsedSec = 0f
+        cat.actionDurationSec = durationSeconds
+        cat.decisionDelaySec = restInterval()
+        setCatStateInternal(cat, actionState)
         invalidate()
     }
 
-    private fun cancelActiveAction() {
-        if (activeActionState != null) {
-            activeActionState = null
-            activeInteractingItem = null
-            actionElapsedSec = 0f
+    private fun cancelActiveAction(cat: CatProfile) {
+        if (cat.activeActionState != null) {
+            cat.activeActionState = null
+            cat.activeInteractingItem = null
+            cat.actionElapsedSec = 0f
+            cat.socialAction = SocialAction.NONE
         }
     }
 
-    private fun completeActiveAction(completedState: CatState) {
-        if (completedState == CatState.EATING) nextMealTime = animTimeSec + 30f + routineRandom.nextFloat()*40f
-        if (completedState == CatState.SLEEPING) nextSleepTime = animTimeSec + 45f + routineRandom.nextFloat()*60f
-        val completedItem = activeInteractingItem
-        activeActionState = null
-        activeInteractingItem = null
-        actionElapsedSec = 0f
+    private fun awardCarePoints(cat: CatProfile, pts: Int) {
+        val newStage = cat.addCareGrowth(pts)
+        if (newStage != null) {
+            val moment = if (newStage == CatLifeStage.TEEN_KITTEN) CatMoment.GROWN_TO_TEEN else CatMoment.GROWN_TO_ADULT
+            eventListener?.onMomentUnlocked(moment, cat)
+            eventListener?.onStageGrown(cat, newStage)
+            if (cat.room == currentRoom) {
+                spawnParticle(cat.u, cat.v - 0.14f, "${newStage.icon} Lớn thành ${newStage.title}!", Color.parseColor("#FFD54F"))
+            }
+        }
+    }
+
+    private fun completeActiveAction(cat: CatProfile, completedState: CatState) {
+        if (completedState == CatState.EATING) cat.nextMealTimeSec = animTimeSec + 28f + routineRandom.nextFloat() * 36f
+        if (completedState == CatState.SLEEPING) cat.nextSleepTimeSec = animTimeSec + 42f + routineRandom.nextFloat() * 55f
+        val completedItem = cat.activeInteractingItem
+        val completedSocial = cat.socialAction
+        cat.activeActionState = null
+        cat.activeInteractingItem = null
+        cat.actionElapsedSec = 0f
+        cat.socialAction = SocialAction.NONE
 
         when (completedState) {
             CatState.EATING -> {
                 val dish = completedItem?.let { foodStock.bowls.remove(it.uid) }
                 if (dish != null) {
-                    hungerLevel = (hungerLevel - dish.nutrition).coerceAtLeast(0)
-                    energy = (energy + dish.energy).coerceAtMost(100)
-                    happiness = (happiness + dish.happiness).coerceAtMost(100)
-                    spawnParticle(catU,catV-.12f,dish.icon,Color.GREEN)
+                    val isKitten = cat.lifeStage() == CatLifeStage.BABY_KITTEN
+                    val favBonus = if (dish == cat.favoriteMeal) 8 else 0
+                    val softBonus = if (isKitten && CatGrowth.isKittenSoftMeal(dish)) 6 else 0
+                    cat.hunger = (cat.hunger - dish.nutrition).coerceAtLeast(0)
+                    cat.energy = (cat.energy + dish.energy).coerceAtMost(100)
+                    cat.happiness = (cat.happiness + dish.happiness + favBonus + softBonus).coerceAtMost(100)
+                    litterBox.recordMealDigested()
+                    awardCarePoints(cat, if (dish == FarmMeal.WARM_KITTEN_MILK || softBonus > 0) 4 else 3)
+                    if (dish == FarmMeal.WARM_KITTEN_MILK) {
+                        eventListener?.onMomentUnlocked(CatMoment.WARM_MILK_MEAL, cat)
+                    }
+                    if (cat.room == currentRoom) {
+                        val badge = if (favBonus > 0) "${dish.icon} Món tủ! 💕" else dish.icon
+                        spawnParticle(cat.u, cat.v - .12f, badge, Color.parseColor("#66BB6A"))
+                    }
                 }
             }
             CatState.PLAYING -> {
-                happiness = (happiness + 22).coerceAtMost(100)
-                health = (health + 5).coerceAtMost(100)
-                hungerLevel = (hungerLevel + 8).coerceAtMost(100)
-                dirtiness = (dirtiness + 6).coerceAtMost(100)
-                energy = (energy - 8).coerceAtLeast(10)
+                cat.happiness = (cat.happiness + 20).coerceAtMost(100)
+                cat.health = (cat.health + 4).coerceAtMost(100)
+                cat.hunger = (cat.hunger + 7).coerceAtMost(100)
+                cat.dirtiness = (cat.dirtiness + 5).coerceAtMost(100)
+                cat.energy = (cat.energy - 8).coerceAtLeast(10)
                 foodStock.recordCatCareAction()
-                spawnParticle(catU, catV - 0.12f, "🧶 +20🪙", Color.parseColor("#FF8A65"))
-                eventListener?.onGoldEarned(20)
+                awardCarePoints(cat, 2)
+                if (cat.room == currentRoom) {
+                    spawnParticle(cat.u, cat.v - 0.12f, "🧶 Vui quá! +6🪙", Color.parseColor("#FF8A65"))
+                }
+                eventListener?.onGoldEarned(6)
             }
             CatState.RELAXING -> {
-                if (completedItem == null) {
-                    energy = (energy + 4).coerceAtMost(100)
+                if (completedSocial == SocialAction.GROOM_FRIEND) {
+                    val partner = cats.firstOrNull { it.id == cat.socialPartnerId }
+                    partner?.let {
+                        it.dirtiness = (it.dirtiness - 10).coerceAtLeast(0)
+                        it.happiness = (it.happiness + 10).coerceAtMost(100)
+                    }
+                    cat.happiness = (cat.happiness + 10).coerceAtMost(100)
+                    eventListener?.onMomentUnlocked(CatMoment.GROOM_BUDDIES, cat)
+                    if (cat.room == currentRoom) {
+                        spawnParticle(cat.u, cat.v - 0.12f, "🫧 Thương nhau 💕", Color.parseColor("#F48FB1"))
+                    }
+                } else if (completedItem == null) {
+                    cat.energy = (cat.energy + 6).coerceAtMost(100)
+                    if (isInSunbeam(cat.u, cat.v) && currentCatPeriod() == CatRoutine.Period.DAY) {
+                        cat.happiness = (cat.happiness + 8).coerceAtMost(100)
+                        eventListener?.onMomentUnlocked(CatMoment.SUNBEAM_NAP, cat)
+                    }
                 } else {
-                    happiness = (happiness + 15).coerceAtMost(100)
-                    energy = (energy + 12).coerceAtMost(100)
-                    health = (health + 8).coerceAtMost(100)
-                    spawnParticle(catU, catV - 0.12f, "😺 +12🪙", Color.parseColor("#F48FB1"))
-                    eventListener?.onGoldEarned(12)
+                    cat.happiness = (cat.happiness + 14).coerceAtMost(100)
+                    cat.energy = (cat.energy + 12).coerceAtMost(100)
+                    cat.health = (cat.health + 6).coerceAtMost(100)
+                    awardCarePoints(cat, 1)
+                    if (cat.room == currentRoom) {
+                        spawnParticle(cat.u, cat.v - 0.12f, "😺 Thư giãn~", Color.parseColor("#F48FB1"))
+                    }
                 }
             }
             CatState.SLEEPING -> {
-                if (completedItem == null) {
-                    energy = (energy + 12).coerceAtMost(100)
-                } else {
-                    energy = (energy + 30).coerceAtMost(100)
-                    health = (health + 12).coerceAtMost(100)
-                    hungerLevel = (hungerLevel + 5).coerceAtMost(100)
-                    spawnParticle(catU, catV - 0.12f, "💤 +15🪙", Color.parseColor("#90CAF9"))
-                    eventListener?.onGoldEarned(15)
+                cat.energy = (cat.energy + if (completedItem == null) 16 else 32).coerceAtMost(100)
+                cat.health = (cat.health + 8).coerceAtMost(100)
+                cat.hunger = (cat.hunger + 5).coerceAtMost(100)
+                if (completedSocial == SocialAction.CUDDLE_NAP) {
+                    cat.happiness = (cat.happiness + 12).coerceAtMost(100)
+                    eventListener?.onMomentUnlocked(CatMoment.CUDDLE_PUDDLE, cat)
                 }
             }
-            CatState.BATH_TUB, CatState.BATH_SOAP, CatState.BATH_RINSE, CatState.BATH_DRY -> completeBathAction(completedState)
+            CatState.BATH_TUB, CatState.BATH_SOAP, CatState.BATH_RINSE, CatState.BATH_DRY -> completeBathAction(cat, completedState)
             else -> {}
         }
-        setCatStateInternal(CatState.IDLE)
+        setCatStateInternal(cat, CatState.IDLE)
         notifyStatsChanged()
     }
 
@@ -836,37 +937,39 @@ class LivingRoomGameView @JvmOverloads constructor(
         else -> null
     }
 
-    private fun resetBath() {
-        bathRoutine.reset()
-        bathingCat = false
-        bathFinishedUntil = 0f
+    private fun resetBath(cat: CatProfile) {
+        cat.bathRoutine.reset()
+        cat.bathingActive = false
+        cat.bathFinishedUntilSec = 0f
     }
 
-    private fun completeBathAction(state: CatState) {
+    private fun completeBathAction(cat: CatProfile, state: CatState) {
         val action = state.bathAction() ?: return
-        val inBathroom = catRoom == RoomType.BATH_ROOM && currentRoom == catRoom
-        val result = bathRoutine.apply(action, dirtiness, inBathroom)
-        dirtiness = result.dirtiness
+        val inBathroom = cat.room == RoomType.BATH_ROOM && currentRoom == cat.room
+        val result = cat.bathRoutine.apply(action, cat.dirtiness, inBathroom)
+        cat.dirtiness = result.dirtiness
         if (!result.advanced) return
 
-        val gold = if (result.completed) 20 else 15
+        val gold = if (result.completed) 12 else 5
         when (state) {
-            CatState.BATH_TUB -> happiness = (happiness + 10).coerceAtMost(100)
-            CatState.BATH_RINSE -> health = (health + 8).coerceAtMost(100)
+            CatState.BATH_TUB -> cat.happiness = (cat.happiness + 10).coerceAtMost(100)
+            CatState.BATH_RINSE -> cat.health = (cat.health + 8).coerceAtMost(100)
             CatState.BATH_DRY -> {
-                health = (health + 10).coerceAtMost(100)
-                happiness = (happiness + 15).coerceAtMost(100)
+                cat.health = (cat.health + 10).coerceAtMost(100)
+                cat.happiness = (cat.happiness + 15).coerceAtMost(100)
             }
             else -> Unit
         }
         if (result.completed) {
-            bathingCat = false
+            cat.bathingActive = false
             statTickAccumSec = 0f
-            bathFinishedUntil = animTimeSec + 5f
+            cat.bathFinishedUntilSec = animTimeSec + 5f
+            awardCarePoints(cat, 4)
+            eventListener?.onMomentUnlocked(CatMoment.SQUEAKY_CLEAN, cat)
         }
         foodStock.recordCatCareAction()
         val icon = if (result.completed) "✨" else state.icon
-        spawnParticle(catU, catV - 0.12f, "$icon +$gold🪙", Color.parseColor("#4FC3F7"))
+        spawnParticle(cat.u, cat.v - 0.12f, "$icon +$gold🪙", Color.parseColor("#4FC3F7"))
         eventListener?.onGoldEarned(gold)
     }
 
@@ -880,7 +983,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                 roomNavigation.remove(currentRoom)
                 resolveActorPositions()
                 playerRoute.clear()
-                resetCatPlan()
+                cats.forEach(::resetCatPlan)
             }
         } else if (selectedPlacedItem == null && roomItems.isNotEmpty()) {
             selectedPlacedItem = roomItems.last()
@@ -897,8 +1000,8 @@ class LivingRoomGameView @JvmOverloads constructor(
 
     fun placeNewItemInRoom(type: GameItemType): PlacedItem {
         val poly = currentSafePolygon()
-        val spawnU = if (type == GameItemType.SOFA_CORNER_L) 0.50f else catU
-        val spawnV = if (type == GameItemType.SOFA_CORNER_L) 0.45f else (catV + 0.04f).coerceAtMost(0.76f)
+        val spawnU = if (type == GameItemType.SOFA_CORNER_L) 0.50f else activeCat.u
+        val spawnV = if (type == GameItemType.SOFA_CORNER_L) 0.45f else (activeCat.v + 0.04f).coerceAtMost(0.76f)
         val clamped = clampToPolygon(spawnU, spawnV, poly)
         val autoFlip = type.autoAlignWall && clamped.x > 0.52f
         val newItem = PlacedItem(0L, currentRoom, type, clamped.x, clamped.y, autoFlip)
@@ -944,35 +1047,35 @@ class LivingRoomGameView @JvmOverloads constructor(
     private fun getItemsInCurrentRoom(): List<PlacedItem> =
         allPlacedItems.filter { it.room == currentRoom }
 
-    private fun setCatStateInternal(newState: CatState) {
-        if (catState != newState) {
-            catState = newState
-            notifyStatsChanged()
+    private fun setCatStateInternal(cat: CatProfile, newState: CatState) {
+        if (cat.state != newState) {
+            cat.state = newState
+            if (cat.id == activeCatId) notifyStatsChanged()
         }
     }
 
     private fun notifyStatsChanged() {
+        val c = activeCat
         eventListener?.onCatStateChanged(
-            catState,
-            dirtiness,
-            health,
-            hungerLevel,
-            happiness,
-            energy
+            c.state,
+            c.dirtiness,
+            c.health,
+            c.hunger,
+            c.happiness,
+            c.energy
         )
     }
 
     private fun spawnParticle(u: Float, v: Float, text: String, color: Int) {
-        if (catRoom != currentRoom) return
         particles.add(FloatingParticle(u, v, text, color, 1f))
     }
 
     private fun shouldHideItemDuringInteraction(item: PlacedItem): Boolean {
-        val interacting = activeInteractingItem ?: return false
-        if (interacting.uid != item.uid || activeActionState == null) return false
+        val usingCat = cats.firstOrNull { it.room == currentRoom && it.activeInteractingItem?.uid == item.uid && it.activeActionState != null }
+            ?: return false
         return when (item.type) {
-            GameItemType.FOOD_BOWL -> catState == CatState.EATING
-            GameItemType.YARN_BALL, GameItemType.TOY_MOUSE -> catState == CatState.PLAYING
+            GameItemType.FOOD_BOWL -> usingCat.state == CatState.EATING
+            GameItemType.YARN_BALL, GameItemType.TOY_MOUSE -> usingCat.state == CatState.PLAYING
             else -> false
         }
     }
@@ -994,15 +1097,21 @@ class LivingRoomGameView @JvmOverloads constructor(
         // 1. Draw current room background PNG
         canvas.drawBitmap(currentRoomBitmap(), null, roomRect, bitmapPaint)
 
-        // 2. Draw doorway portal indicator
+        // 2. Real-time sunbeam patch during daytime
+        val period = currentCatPeriod()
+        if (period == CatRoutine.Period.DAY || currentRoom == RoomType.SUN_ROOM) {
+            drawSunbeamOnFloor(canvas)
+        }
+
+        // 3. Draw doorway portal indicator
         drawRoomDoorPortal(canvas)
 
-        // 3. Optionally draw floor boundary polygon
+        // 4. Optionally draw floor boundary polygon
         if (isEditMode || showFloorBorder) {
             drawFloorPolygonOverlay(canvas)
         }
 
-        // 4. Draw tap-to-walk target indicator
+        // 5. Draw tap-to-walk target indicator
         val target = playerRoute.lastOrNull()
         if (target != null) {
             val sx = uToWorldX(target.x)
@@ -1019,45 +1128,173 @@ class LivingRoomGameView @JvmOverloads constructor(
 
         val roomItems = getItemsInCurrentRoom()
 
-        // 5. Draw flat floor items (rugs)
+        // 6. Draw flat floor items (rugs)
         for (item in roomItems) {
             if (item.type.isFloorFlat && !shouldHideItemDuringInteraction(item)) {
                 drawPlacedItem(canvas, item)
             }
         }
 
-        // 6. Depth-sort 3D furniture and the cat by vertical coordinate (v)
-        val standingItems = roomItems.filter { !it.type.isFloorFlat && !shouldHideItemDuringInteraction(it) }
-            .sortedBy { it.v }
-        var actor = 0
-        val playerFirst = carried || lift > 0f || playerV <= catV
-        fun drawActorsThrough(v: Float) {
-            while (actor < 2) {
-                val isPlayer = (actor == 0) == playerFirst
-                if ((if (isPlayer) playerV else catV) > v) break
-                if (isPlayer) drawPlayer(canvas) else if (catRoom == currentRoom) drawCat(canvas)
-                actor++
+        // 7. Depth-sort 3D furniture, player, and ALL cats in this room by vertical coordinate (v)
+        data class RenderEntry(val sortV: Float, val kind: Int, val item: PlacedItem? = null, val cat: CatProfile? = null)
+        val renderQueue = ArrayList<RenderEntry>(roomItems.size + cats.size + 1)
+        roomItems.forEach { item ->
+            if (!item.type.isFloorFlat && !shouldHideItemDuringInteraction(item)) {
+                renderQueue.add(RenderEntry(item.v, 0, item = item))
             }
         }
-        for (item in standingItems) {
-            drawActorsThrough(item.v)
-            drawPlacedItem(canvas,item)
+        renderQueue.add(RenderEntry(playerV, 1))
+        cats.forEach { cat ->
+            if (cat.room == currentRoom) {
+                val catSortV = if (carriedCatId == cat.id || (lift > 0f && cat.id == activeCatId)) playerV + 0.001f else cat.v
+                renderQueue.add(RenderEntry(catSortV, 2, cat = cat))
+            }
         }
-        drawActorsThrough(Float.MAX_VALUE)
+        renderQueue.sortBy { it.sortV }
 
-        // 7. Draw active action visual effects around the cat
-        if (catRoom == currentRoom) drawActiveActionEffects(canvas)
-
-        // 8. Draw floating particles
-        if (catRoom == currentRoom) {
-            drawParticles(canvas)
-            if (petMenuActive) drawPetMenu(canvas)
-            drawCatMessage(canvas, petMenuActive)
+        for (entry in renderQueue) {
+            when (entry.kind) {
+                0 -> entry.item?.let { drawPlacedItem(canvas, it) }
+                1 -> drawPlayer(canvas)
+                2 -> entry.cat?.let { drawCat(canvas, it) }
+            }
         }
+
+        // 8. Ambient circadian lighting tint & warm night Floor Lamp glow
+        drawCircadianAtmosphere(canvas, period, roomItems)
+
+        // 9. Draw active action visual effects & speech bubbles around cats in this room
+        val menuCat = petMenuCatId?.let { id -> cats.firstOrNull { it.id == id && it.room == currentRoom } }
+        for (cat in cats) {
+            if (cat.room == currentRoom) {
+                drawActiveActionEffects(canvas, cat)
+                drawCatMessage(canvas, cat, showPetMenu = menuCat?.id == cat.id)
+            }
+        }
+        if (menuCat != null) {
+            drawPetMenu(canvas, menuCat)
+        }
+
+        // 10. Draw Feather-Wand interactive toy & floating particles
+        if (isWandPlayMode && wandActive) {
+            drawFeatherWand(canvas)
+        }
+        if (livePetTimerSec > 0f) {
+            drawLivePettingHandOverlay(canvas)
+        }
+        drawParticles(canvas)
 
         canvas.restore()
 
         postInvalidateOnAnimation()
+    }
+
+    private fun drawLivePettingHandOverlay(canvas: Canvas) {
+        val cat = cats.firstOrNull { it.id == livePetCatId && it.room == currentRoom } ?: return
+        val cx = uToWorldX(cat.u)
+        val depthFraction = ((cat.v - 0.41f) / (0.85f - 0.41f)).coerceIn(0f, 1f)
+        val perspectiveScale = 0.82f + 0.28f * depthFraction
+        val catVisualScale = cat.lifeStage().sizeScale * cat.breed.sizeMultiplier * perspectiveScale
+        val headY = vToWorldY(cat.v) - roomRect.width() * HOME_CAT_SIZE * catVisualScale * 0.82f
+
+        val strokeWave = sin(animTimeSec * 7.2f)
+        val handSize = roomRect.width() * 0.062f * (0.78f + 0.22f * catVisualScale)
+        val fromRight = playerLeft // petting_hand.png naturally reaches from right wrist to left fingertips
+        val offsetSign = if (fromRight) 1f else -1f
+        val handCx = cx + offsetSign * handSize * 0.18f + strokeWave * handSize * 0.22f
+        val handCy = headY - handSize * 0.14f + abs(strokeWave) * handSize * 0.11f
+
+        // Warm cozy affection aura behind the petting hand
+        effectPaint.style = Paint.Style.FILL
+        effectPaint.color = 0x42FF80AB
+        canvas.drawCircle(cx, headY + handSize * 0.08f, handSize * 0.62f, effectPaint)
+
+        // Hand-painted gentle petting hand stroking back and forth over the cat's head
+        canvas.save()
+        canvas.translate(handCx, handCy)
+        if (!fromRight) canvas.scale(-1f, 1f)
+        canvas.rotate(strokeWave * 9f - 4f)
+        destRect.set(-handSize * 0.56f, -handSize * 0.44f, handSize * 0.56f, handSize * 0.44f)
+        canvas.drawBitmap(pettingHandBmp, null, destRect, bitmapPaint)
+        canvas.restore()
+    }
+
+    private fun drawFeatherWand(canvas: Canvas) {
+        val wx = uToWorldX(wandU)
+        val wy = vToWorldY(wandV)
+        val r = roomRect.width() * 0.014f
+        val pulse = 1f + sin(animTimeSec * 14f) * 0.25f
+        // Wand stick from top-right edge to feather tip
+        effectPaint.style = Paint.Style.STROKE
+        effectPaint.color = 0xCC8D5B34.toInt()
+        effectPaint.strokeWidth = (r * 0.35f).coerceAtLeast(2f)
+        canvas.drawLine(wx + r * 5.5f, wy - r * 7.0f, wx, wy - r * 1.4f, effectPaint)
+        // Soft ribbon string
+        effectPaint.color = 0xAAFF80AB.toInt()
+        effectPaint.strokeWidth = (r * 0.22f).coerceAtLeast(1.5f)
+        canvas.drawLine(wx, wy - r * 1.4f, wx, wy, effectPaint)
+        // Glowing laser/feather target dot & feathers
+        effectPaint.style = Paint.Style.FILL
+        effectPaint.color = 0x55FF4081
+        canvas.drawCircle(wx, wy, r * 1.9f * pulse, effectPaint)
+        effectPaint.color = 0xFFFF5252.toInt()
+        canvas.drawCircle(wx, wy, r * 0.72f * pulse, effectPaint)
+        effectPaint.color = 0xFFFFD54F.toInt()
+        canvas.drawOval(wx - r * 1.2f, wy - r * 1.6f, wx + r * 0.1f, wy - r * 0.4f, effectPaint)
+        effectPaint.color = 0xFF4DD0E1.toInt()
+        canvas.drawOval(wx - r * 0.1f, wy - r * 1.8f, wx + r * 1.2f, wy - r * 0.5f, effectPaint)
+    }
+
+    private fun isInSunbeam(u: Float, v: Float): Boolean =
+        u in 0.42f..0.66f && v in 0.54f..0.72f
+
+    private fun drawSunbeamOnFloor(canvas: Canvas) {
+        val w = roomRect.width()
+        val h = roomRect.height()
+        val l = roomRect.left
+        val t = roomRect.top
+        sunbeamPath.reset()
+        sunbeamPath.moveTo(l + w * 0.45f, t + h * 0.53f)
+        sunbeamPath.lineTo(l + w * 0.66f, t + h * 0.58f)
+        sunbeamPath.lineTo(l + w * 0.58f, t + h * 0.72f)
+        sunbeamPath.lineTo(l + w * 0.38f, t + h * 0.66f)
+        sunbeamPath.close()
+        lightingPaint.shader = null
+        lightingPaint.color = 0x26FFF59D
+        canvas.drawPath(sunbeamPath, lightingPaint)
+    }
+
+    private fun drawCircadianAtmosphere(canvas: Canvas, period: CatRoutine.Period, roomItems: List<PlacedItem>) {
+        // Never draw a square tint over roomRect! Clip any evening floor-lamp glow strictly to the isometric floor polygon.
+        if (period != CatRoutine.Period.NIGHT && period != CatRoutine.Period.DUSK) return
+        val lamps = roomItems.filter { it.type == GameItemType.FLOOR_LAMP }
+        if (lamps.isEmpty()) return
+
+        val visualPoly = currentVisualPolygon()
+        floorPath.reset()
+        visualPoly.forEachIndexed { index, pt ->
+            val sx = uToWorldX(pt.x)
+            val sy = vToWorldY(pt.y)
+            if (index == 0) floorPath.moveTo(sx, sy) else floorPath.lineTo(sx, sy)
+        }
+        floorPath.close()
+
+        canvas.save()
+        canvas.clipPath(floorPath)
+        for (item in lamps) {
+            val lx = uToWorldX(item.u)
+            val ly = vToWorldY(item.v)
+            val radius = roomRect.width() * 0.17f
+            lightingPaint.shader = RadialGradient(
+                lx, ly, radius,
+                intArrayOf(0x36FFE082, 0x16FFD54F, 0x00FFD54F),
+                floatArrayOf(0f, 0.55f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(lx, ly, radius, lightingPaint)
+        }
+        lightingPaint.shader = null
+        canvas.restore()
     }
 
     private fun drawRoomDoorPortal(canvas: Canvas) {
@@ -1067,8 +1304,10 @@ class LivingRoomGameView @JvmOverloads constructor(
                 val line = door.line
                 doorLinePaint.color = if (unlocked) 0xff057d69.toInt() else 0xffbe7024.toInt()
                 doorLinePaint.strokeWidth = roomRect.width() * .005f
-                canvas.drawLine(uToWorldX(line.start.x), vToWorldY(line.start.y),
-                    uToWorldX(line.end.x), vToWorldY(line.end.y), doorLinePaint)
+                canvas.drawLine(
+                    uToWorldX(line.start.x), vToWorldY(line.start.y),
+                    uToWorldX(line.end.x), vToWorldY(line.end.y), doorLinePaint
+                )
 
                 val label = if (unlocked) door.to.icon else "🔒${door.to.icon}"
                 doorIconPaint.textSize = roomRect.width() * .031f
@@ -1078,11 +1317,12 @@ class LivingRoomGameView @JvmOverloads constructor(
         }
     }
 
-    private fun drawActiveActionEffects(canvas: Canvas) {
-        val action = activeActionState ?: return
-        val sx = uToWorldX(catU)
-        val sy = vToWorldY(catV) - roomRect.height() * 0.065f
-        val r = roomRect.width() * 0.06f
+    private fun drawActiveActionEffects(canvas: Canvas, cat: CatProfile) {
+        val action = cat.activeActionState ?: return
+        val sx = uToWorldX(cat.u)
+        val stageScale = cat.lifeStage().sizeScale
+        val sy = vToWorldY(cat.v) - roomRect.height() * 0.065f * stageScale
+        val r = roomRect.width() * 0.055f * stageScale
 
         when (action) {
             CatState.BATH_SOAP, CatState.BATH_TUB -> {
@@ -1119,15 +1359,14 @@ class LivingRoomGameView @JvmOverloads constructor(
                 }
             }
             CatState.SLEEPING -> {
-                // Floating animated Zzz bubbles
-                val zOffset = (animTimeSec * 28f) % 45f
+                val zOffset = (animTimeSec * 28f + cat.id * 11f) % 45f
                 val alpha = ((1f - zOffset / 45f) * 230).toInt().coerceIn(0, 255)
                 particleTextPaint.color = Color.parseColor("#90CAF9")
                 particleTextPaint.alpha = alpha
-                canvas.drawText("Zzz", sx + r * 0.65f, sy - r * 0.4f - zOffset, particleTextPaint)
+                val symbol = if (cat.socialAction == SocialAction.CUDDLE_NAP) "💤💕" else "Zzz"
+                canvas.drawText(symbol, sx + r * 0.65f, sy - r * 0.4f - zOffset, particleTextPaint)
             }
             CatState.EATING -> {
-                // Happy munching crumbs around bowl
                 effectPaint.style = Paint.Style.FILL
                 effectPaint.color = Color.parseColor("#8D6E63")
                 for (i in 0..2) {
@@ -1138,7 +1377,6 @@ class LivingRoomGameView @JvmOverloads constructor(
                 }
             }
             CatState.PLAYING -> {
-                // Playful sparkles around yarn ball
                 val pulse = abs(sin(animTimeSec * 7f))
                 particleTextPaint.color = Color.parseColor("#FFD54F")
                 particleTextPaint.alpha = (120 + (pulse * 135).toInt()).coerceIn(0, 255)
@@ -1151,16 +1389,65 @@ class LivingRoomGameView @JvmOverloads constructor(
     private fun updateGame(dt: Float) {
         animTimeSec += dt
         if (catHighlightTimerSec > 0f) catHighlightTimerSec -= dt
+        if (wandCatchCooldownSec > 0f) wandCatchCooldownSec -= dt
 
-        val currentAction = activeActionState
-        if (currentAction != null && activeInteractingItem?.let { !atItem(it) } == true) {
-            cancelActiveAction()
-            resetCatPlan()
-            setCatStateInternal(CatState.IDLE)
-        } else if (currentAction != null) {
-            actionElapsedSec += dt
-            if (actionElapsedSec >= actionDurationSec) {
-                completeActiveAction(currentAction)
+        // Advance live crouching petting animation
+        if (livePetTimerSec > 0f) {
+            livePetTimerSec = (livePetTimerSec - dt).coerceAtLeast(0f)
+            livePetHeartAccumSec += dt
+            val petTarget = cats.firstOrNull { it.id == livePetCatId && it.room == currentRoom }
+            if (petTarget != null && livePetHeartAccumSec >= 0.45f) {
+                livePetHeartAccumSec = 0f
+                val tag = if (sin(animTimeSec * 4f) >= 0f) "💕 Rừ rừ~" else "✨ Meo~"
+                spawnParticle(petTarget.u + (sin(animTimeSec * 5f) * 0.02f), petTarget.v - 0.11f, tag, Color.parseColor("#FF80AB"))
+            }
+            if (livePetTimerSec <= 0f) {
+                livePetCatId = -1L
+            }
+        }
+
+        // Interactive Feather-Wand Chase AI: room cats excitedly chase & pounce at the player's finger!
+        if (isWandPlayMode && wandActive) {
+            val safePoly = currentSafePolygon()
+            for (cat in cats) {
+                if (cat.room != currentRoom || carriedCatId == cat.id) continue
+                val dx = wandU - cat.u
+                val dy = wandV - cat.v
+                val d = hypot(dx, dy)
+                if (d > 0.048f) {
+                    val chaseSpeed = 0.22f * cat.lifeStage().walkSpeedMultiplier * dt
+                    val step = min(d, chaseSpeed)
+                    val targetPt = clampToPolygon(cat.u + dx / d * step, cat.v + dy / d * step, safePoly)
+                    cat.facingLeft = dx < 0f
+                    cat.u = targetPt.x
+                    cat.v = targetPt.y
+                    cat.walkCycleDist += dt * 16f
+                    setCatStateInternal(cat, CatState.PLAYING)
+                } else if (wandCatchCooldownSec <= 0f) {
+                    wandCatchCooldownSec = 1.6f
+                    cat.happiness = (cat.happiness + 8).coerceAtMost(100)
+                    cat.energy = (cat.energy - 2).coerceAtLeast(10)
+                    awardCarePoints(cat, 2)
+                    foodStock.recordCatCareAction()
+                    onCatCareDailyHook?.invoke()
+                    SoundManager.playMeow(if (cat.lifeStage() == CatLifeStage.BABY_KITTEN) 1.22f else 1.02f)
+                    spawnParticle(cat.u, cat.v - 0.13f, "🪶 Bắt được rồi! 💕", Color.parseColor("#FF7043"))
+                    notifyStatsChanged()
+                }
+            }
+        }
+
+        for (cat in cats) {
+            val currentAction = cat.activeActionState
+            if (currentAction != null && cat.activeInteractingItem?.let { !atItem(cat, it) } == true) {
+                cancelActiveAction(cat)
+                resetCatPlan(cat)
+                setCatStateInternal(cat, CatState.IDLE)
+            } else if (currentAction != null) {
+                cat.actionElapsedSec += dt
+                if (cat.actionElapsedSec >= cat.actionDurationSec) {
+                    completeActiveAction(cat, currentAction)
+                }
             }
         }
 
@@ -1170,13 +1457,21 @@ class LivingRoomGameView @JvmOverloads constructor(
         cameraOffsetY += (targetOffsetY - cameraOffsetY) * lerpSpeed
 
         statTickAccumSec += dt
-        if (statTickAccumSec >= 12f) {
+        if (statTickAccumSec >= 14f) {
             statTickAccumSec = 0f
-            if (catState != CatState.SLEEPING) energy = (energy-2).coerceAtLeast(0)
-            hungerLevel = (hungerLevel + 2).coerceAtMost(100)
-            dirtiness = (dirtiness + 1).coerceAtMost(100)
-            if (hungerLevel > 80 || dirtiness > 80) {
-                health = (health - 1).coerceAtLeast(20)
+            val hasSiblings = cats.size >= 2
+            for (cat in cats) {
+                if (cat.state != CatState.SLEEPING) cat.energy = (cat.energy - 2).coerceAtLeast(0)
+                val kittenHungerStep = if (cat.lifeStage() == CatLifeStage.BABY_KITTEN) 3 else 2
+                cat.hunger = (cat.hunger + kittenHungerStep).coerceAtMost(100)
+                cat.dirtiness = (cat.dirtiness + if (litterBox.isFull) 2 else 1).coerceAtMost(100)
+                if (cat.hunger > 85 || cat.dirtiness > 85) {
+                    cat.health = (cat.health - 1).coerceAtLeast(35)
+                } else if (cat.hunger < 40 && cat.dirtiness < 45 && !hasSiblings) {
+                    cat.health = (cat.health + 1).coerceAtMost(100)
+                } else if (hasSiblings && cat.hunger < 50) {
+                    cat.health = (cat.health + 1).coerceAtMost(100)
+                }
             }
             notifyStatsChanged()
         }
@@ -1184,16 +1479,23 @@ class LivingRoomGameView @JvmOverloads constructor(
         val beforeU = playerU
         val beforeV = playerV
         val beforeRoom = currentRoom
-        lift = if (carried) (lift+dt/.5f).coerceAtMost(1f) else (lift-dt/.5f).coerceAtLeast(0f)
+        lift = if (carried) (lift + dt / .5f).coerceAtMost(1f) else (lift - dt / .5f).coerceAtLeast(0f)
+
         if (!isEditMode) {
             updatePlayer(dt)
-            updateCatRoutine(dt)
+            updateSocialInteractions(dt)
+            for (cat in cats) {
+                updateSingleCatRoutine(cat, dt)
+            }
         }
         updatePetMenu(beforeRoom, beforeU, beforeV)
-        updateCatMessage(dt)
+        for (cat in cats) {
+            updateCatMessage(cat, dt)
+        }
 
-        val distance = hypot((playerU-beforeU)*roomRect.width(),(playerV-beforeV)*roomRect.height())
-        motion?.advance(if (currentRoom == beforeRoom && roomRect.width()>0f) distance/(roomRect.width()*HOME_PLAYER_HEIGHT) else 0f)
+        val distance = hypot((playerU - beforeU) * roomRect.width(), (playerV - beforeV) * roomRect.height())
+        motion?.advance(if (currentRoom == beforeRoom && roomRect.width() > 0f) distance / (roomRect.width() * HOME_PLAYER_HEIGHT) else 0f)
+
         val iterator = particles.iterator()
         while (iterator.hasNext()) {
             val p = iterator.next()
@@ -1201,6 +1503,48 @@ class LivingRoomGameView @JvmOverloads constructor(
             p.v -= dt * 0.06f
             if (p.life <= 0f) {
                 iterator.remove()
+            }
+        }
+    }
+
+    private fun updateSocialInteractions(dt: Float) {
+        if (cats.size < 2) return
+        socialCheckCooldownSec -= dt
+        if (socialCheckCooldownSec > 0f) return
+        socialCheckCooldownSec = 8f + routineRandom.nextFloat() * 8f
+
+        val freeCats = cats.filter {
+            it.id != carriedCatId && it.activeActionState == null && it.route.isEmpty() && !it.bathingActive
+        }
+        // 1. Cuddle Nap: a tired cat walks next to an already sleeping cat in the same room!
+        val sleepingCat = cats.firstOrNull { it.state == CatState.SLEEPING && it.id != carriedCatId }
+        if (sleepingCat != null) {
+            val sleepyFriend = freeCats.firstOrNull { it.id != sleepingCat.id && it.room == sleepingCat.room && it.energy < 80 }
+            if (sleepyFriend != null) {
+                val targetPt = navigation(sleepingCat.room).nearestClear(
+                    RoomNavigation.Point((sleepingCat.u + 0.042f).coerceAtMost(0.84f), sleepingCat.v)
+                )
+                if (targetPt != null) {
+                    sleepyFriend.socialAction = SocialAction.CUDDLE_NAP
+                    sleepyFriend.socialPartnerId = sleepingCat.id
+                    planCatWalk(sleepyFriend, targetPt.x, targetPt.y)
+                    return
+                }
+            }
+        }
+
+        // 2. Sibling Grooming: older/calm cat grooms a nearby friend in the same room
+        if (freeCats.size >= 2) {
+            val a = freeCats[0]
+            val b = freeCats.firstOrNull { it.id != a.id && it.room == a.room && hypot(it.u - a.u, it.v - a.v) <= 0.22f }
+            if (b != null) {
+                a.socialAction = SocialAction.GROOM_FRIEND
+                a.socialPartnerId = b.id
+                a.u = (b.u - 0.036f).coerceIn(0.16f, 0.84f)
+                a.v = b.v
+                a.facingLeft = a.u > b.u
+                startTimedAction(a, CatState.RELAXING, 4.0f)
+                startTimedAction(b, CatState.RELAXING, 4.0f)
             }
         }
     }
@@ -1223,7 +1567,8 @@ class LivingRoomGameView @JvmOverloads constructor(
             next
         }
         if (point == from) return
-        playerU = point.x; playerV = point.y
+        playerU = point.x
+        playerV = point.y
         if (abs(point.x - from.x) > .0001f) playerLeft = point.x < from.x
         checkDoorwayTrigger()
     }
@@ -1238,93 +1583,135 @@ class LivingRoomGameView @JvmOverloads constructor(
     private fun currentCatPeriod(): CatRoutine.Period =
         CatRoutine.periodAt(Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
 
-    private fun chooseCatActivity() {
+    private fun chooseCatActivity(cat: CatProfile) {
         val period = currentCatPeriod()
-        val meal = if (animTimeSec >= nextMealTime || hungerLevel >= 75) findActivityItem(CatState.EATING) else null
-        val toy = findActivityItem(CatState.PLAYING)
-        when (CatRoutine.chooseActivity(
-            period, hungerLevel, energy, happiness, meal != null, animTimeSec >= nextSleepTime,
-            toy != null, routineRandom
-        )) {
-            CatRoutine.Activity.EAT -> meal?.let(::pursue)
-            CatRoutine.Activity.PLAY -> toy?.let(::pursue)
+        val stage = cat.lifeStage()
+        val meal = if (animTimeSec >= cat.nextMealTimeSec || cat.hunger >= 72) findActivityItem(cat, CatState.EATING) else null
+        val toy = findActivityItem(cat, CatState.PLAYING)
+
+        val chosen = CatRoutine.chooseActivity(
+            period = period,
+            hunger = cat.hunger,
+            energy = cat.energy,
+            happiness = cat.happiness,
+            canEat = meal != null,
+            canNap = animTimeSec >= cat.nextSleepTimeSec,
+            hasToy = toy != null,
+            random = routineRandom,
+            playBonus = stage.playWeightBonus + cat.personality.playBonus,
+            napBonus = stage.napWeightBonus + cat.personality.napBonus,
+            loungeBonus = cat.personality.loungeBonus
+        )
+        when (chosen) {
+            CatRoutine.Activity.EAT -> meal?.let { pursue(cat, it) }
+            CatRoutine.Activity.PLAY -> toy?.let { pursue(cat, it) }
             CatRoutine.Activity.NAP -> {
-                val bed = findActivityItem(CatState.SLEEPING)
-                if (bed != null) pursue(bed)
-                else startTimedAction(CatState.SLEEPING, period.napSeconds.random(routineRandom).toFloat())
+                val bed = findActivityItem(cat, CatState.SLEEPING)
+                if (bed != null) pursue(cat, bed)
+                else startTimedAction(cat, CatState.SLEEPING, period.napSeconds.random(routineRandom).toFloat())
             }
             CatRoutine.Activity.LOUNGE -> {
-                val spot = findActivityItem(CatState.RELAXING)?.takeIf { it.room == catRoom }
-                if (spot != null && routineRandom.nextBoolean()) pursue(spot)
-                else startTimedAction(CatState.RELAXING, 5f + routineRandom.nextFloat() * 8f)
+                if (period == CatRoutine.Period.DAY && routineRandom.nextBoolean()) {
+                    // Walk into the warm floor sunbeam to lounge!
+                    val sunU = 0.46f + routineRandom.nextFloat() * 0.14f
+                    val sunV = 0.58f + routineRandom.nextFloat() * 0.10f
+                    planCatWalk(cat, sunU, sunV)
+                } else {
+                    val spot = findActivityItem(cat, CatState.RELAXING)?.takeIf { it.room == cat.room }
+                    if (spot != null && routineRandom.nextBoolean()) pursue(cat, spot)
+                    else startTimedAction(cat, CatState.RELAXING, 5f + routineRandom.nextFloat() * 7f)
+                }
             }
             CatRoutine.Activity.EXPLORE -> {
+                // Affectionate kittens sometimes follow the player in the same room!
+                if (cat.personality == CatPersonality.AFFECTIONATE && cat.room == currentRoom && routineRandom.nextInt(100) < 40) {
+                    planCatWalk(cat, (playerU + 0.05f).coerceIn(0.20f, 0.80f), (playerV + 0.02f).coerceIn(0.45f, 0.80f))
+                    return
+                }
                 val door = if (routineRandom.nextInt(100) < period.roomChangeChance) {
-                    doors.filter { it.from == catRoom && foodStock.isRoomUnlocked(it.to) }.randomOrNull(routineRandom)
+                    doors.filter { it.from == cat.room && foodStock.isRoomUnlocked(it.to) }.randomOrNull(routineRandom)
                 } else null
-                plannedDoor = door
-                if (door != null) planCatWalk(door.point.x, door.point.y)
-                else planCatWalk(.24f + routineRandom.nextFloat() * .5f, .46f + routineRandom.nextFloat() * .30f)
+                if (door != null) {
+                    cat.plannedTargetRoom = door.to
+                    cat.plannedDoorArrivalX = door.arrival.x
+                    cat.plannedDoorArrivalY = door.arrival.y
+                    planCatWalk(cat, door.point.x, door.point.y, door)
+                } else {
+                    cat.plannedTargetRoom = null
+                    planCatWalk(cat, .24f + routineRandom.nextFloat() * .50f, .46f + routineRandom.nextFloat() * .30f)
+                }
             }
         }
     }
 
-    private fun updateCatRoutine(dt: Float) {
-        if (carried) {
-            catU = playerU; catV = playerV; facingLeft = playerLeft
+    private fun updateSingleCatRoutine(cat: CatProfile, dt: Float) {
+        if (carriedCatId == cat.id) {
+            cat.u = playerU
+            cat.v = playerV
+            cat.facingLeft = playerLeft
             return
         }
-        if (activeActionState != null) return
-        val goal = catRoute.firstOrNull()
+        if (cat.activeActionState != null) return
+        val goal = cat.route.firstOrNull()
         if (goal == null) {
-            decisionDelay -= dt
-            if (decisionDelay > 0f) return
-            if (bathingCat) {
-                decisionDelay = restInterval()
-                setCatStateInternal(CatState.IDLE)
+            cat.decisionDelaySec -= dt
+            if (cat.decisionDelaySec > 0f) return
+            if (cat.bathingActive) {
+                cat.decisionDelaySec = restInterval()
+                setCatStateInternal(cat, CatState.IDLE)
                 return
             }
-            chooseCatActivity()
+            chooseCatActivity(cat)
             return
         }
-        val from = RoomNavigation.Point(catU, catV)
-        val next = stepToward(from, goal, .075f * dt)
-        if (!navigation(catRoom).canTravel(from, next)) {
-            resetCatPlan()
-            setCatStateInternal(CatState.IDLE)
+
+        val from = RoomNavigation.Point(cat.u, cat.v)
+        val walkSpeed = .075f * cat.lifeStage().walkSpeedMultiplier
+        val next = stepToward(from, goal, walkSpeed * dt)
+        if (!navigation(cat.room).canTravel(from, next)) {
+            resetCatPlan(cat)
+            setCatStateInternal(cat, CatState.IDLE)
             return
         }
-        catU = next.x
-        catV = next.y
-        if (next == goal) catRoute.removeFirst()
-        if (catRoute.isEmpty()) {
-            val door = plannedDoor
-            if (door != null) {
-                val arrival = clampToPolygon(door.arrival.x, door.arrival.y, currentSafePolygon(door.to))
-                val clear = navigation(door.to).nearestClear(RoomNavigation.Point(arrival.x, arrival.y))
+        cat.u = next.x
+        cat.v = next.y
+        if (next == goal) cat.route.removeFirst()
+
+        if (cat.route.isEmpty()) {
+            val destRoom = cat.plannedTargetRoom
+            if (destRoom != null) {
+                val arrival = clampToPolygon(cat.plannedDoorArrivalX, cat.plannedDoorArrivalY, currentSafePolygon(destRoom))
+                val clear = navigation(destRoom).nearestClear(RoomNavigation.Point(arrival.x, arrival.y))
                 if (clear != null) {
-                    catRoom = door.to
-                    catU = clear.x; catV = clear.y
-                    particles.clear()
+                    cat.room = destRoom
+                    cat.u = clear.x
+                    cat.v = clear.y
                 }
-                val target = plannedItem
-                if (clear != null && target != null && target in allPlacedItems) pursue(target) else resetCatPlan()
-                setCatStateInternal(CatState.IDLE)
+                cat.plannedTargetRoom = null
+                val target = cat.plannedItem
+                if (clear != null && target != null && target in allPlacedItems) pursue(cat, target) else resetCatPlan(cat)
+                setCatStateInternal(cat, CatState.IDLE)
                 return
             }
-            val item = plannedItem
-            if (item != null && atItem(item)) {
-                plannedItem = null
-                startItemTimedAction(item)
+            if (cat.socialAction == SocialAction.CUDDLE_NAP) {
+                startTimedAction(cat, CatState.SLEEPING, 16f)
+                return
+            }
+            val item = cat.plannedItem
+            if (item != null && atItem(cat, item)) {
+                cat.plannedItem = null
+                startItemTimedAction(cat, item)
+            } else if (isInSunbeam(cat.u, cat.v) && currentCatPeriod() == CatRoutine.Period.DAY) {
+                startTimedAction(cat, CatState.RELAXING, 8f)
             } else {
-                resetCatPlan()
-                setCatStateInternal(CatState.IDLE)
+                resetCatPlan(cat)
+                setCatStateInternal(cat, CatState.IDLE)
             }
             return
         }
-        if (abs(goal.x - from.x) > .005f) facingLeft = goal.x < from.x
-        walkCycleDist += dt*14f
-        setCatStateInternal(CatState.MOVING)
+        if (abs(goal.x - from.x) > .005f) cat.facingLeft = goal.x < from.x
+        cat.walkCycleDist += dt * 14f * cat.lifeStage().walkSpeedMultiplier
+        setCatStateInternal(cat, CatState.MOVING)
     }
 
     private fun checkDoorwayTrigger(): Boolean {
@@ -1379,111 +1766,127 @@ class LivingRoomGameView @JvmOverloads constructor(
         canvas.drawPath(safeFloorPath, floorSafeBorderPaint)
     }
 
-    /**
-     * Selects the current animation frame bitmap for the cat based on CatState and animation timers.
-     */
-    private fun selectAnimatedCatBitmap(): Bitmap {
-        return when (catState) {
+    private fun selectAnimatedCatBitmap(cat: CatProfile): Bitmap {
+        val pack = CatBreedSprites.getPack(context.assets, cat.breed)
+        return when (cat.state) {
             CatState.IDLE -> {
-                // Blink and wag tail periodically
-                val cycle = animTimeSec % 2.4f
-                val frameIdx = if (cycle > 1.95f) 1 else 0
-                catSitFrames[frameIdx]
+                val cycle = (animTimeSec + cat.id * 0.7f) % 2.4f
+                pack.sit[if (cycle > 1.95f) 1 else 0]
             }
             CatState.MOVING -> {
-                val frames = if (facingLeft) catLeftFrames else catRightFrames
-                val idx = (walkCycleDist.toInt().coerceAtLeast(0)) % frames.size
+                val frames = if (cat.facingLeft) pack.walkLeft else pack.walkRight
+                val idx = (cat.walkCycleDist.toInt().coerceAtLeast(0)) % frames.size
                 frames[idx]
             }
-            CatState.EATING -> {
-                val idx = ((animTimeSec * 4.8f).toInt()) % catEatFrames.size
-                catEatFrames[idx]
-            }
-            CatState.PLAYING -> {
-                val idx = ((animTimeSec * 5.2f).toInt()) % catPlayFrames.size
-                catPlayFrames[idx]
-            }
+            CatState.EATING -> pack.eat[((animTimeSec * 4.8f).toInt()) % pack.eat.size]
+            CatState.PLAYING -> pack.play[((animTimeSec * 5.2f).toInt()) % pack.play.size]
             CatState.RELAXING -> {
-                val idx = ((animTimeSec * 2.0f).toInt()) % catRelaxFrames.size
-                catRelaxFrames[idx]
+                if (cat.socialAction == SocialAction.GROOM_FRIEND) pack.groom
+                else pack.relax[((animTimeSec * 2.0f).toInt()) % pack.relax.size]
             }
-            CatState.SLEEPING -> {
-                val idx = ((animTimeSec * 1.6f).toInt()) % catSleepFrames.size
-                catSleepFrames[idx]
-            }
-            CatState.BATH_TUB, CatState.BATH_SOAP, CatState.BATH_RINSE -> {
-                val idx = ((animTimeSec * 3.5f).toInt()) % catBathFrames.size
-                catBathFrames[idx]
-            }
-            CatState.BATH_DRY -> {
-                val idx = ((animTimeSec * 6.0f).toInt()) % catRelaxFrames.size
-                catRelaxFrames[idx]
-            }
+            CatState.SLEEPING -> pack.sleep[((animTimeSec * 1.6f).toInt()) % pack.sleep.size]
+            CatState.BATH_TUB, CatState.BATH_SOAP, CatState.BATH_RINSE ->
+                pack.bath[((animTimeSec * 3.5f).toInt()) % pack.bath.size]
+            CatState.BATH_DRY -> pack.relax[((animTimeSec * 6.0f).toInt()) % pack.relax.size]
         }
     }
 
     private fun drawPlayer(canvas: Canvas) {
-        motion?.draw(canvas,uToWorldX(playerU),vToWorldY(playerV),roomRect.width()*HOME_PLAYER_HEIGHT,
-            !playerLeft,lift,carried && lift < 1f || !carried && lift > 0f)
-
+        val px = uToWorldX(playerU)
+        val py = vToWorldY(playerV)
+        val ph = roomRect.width() * HOME_PLAYER_HEIGHT
+        if (livePetTimerSec > 0f && !carried) {
+            val petBob = sin(animTimeSec * 9.5f) * 3f
+            motion?.drawInteracting(canvas, px, py, ph, !playerLeft, petBob)
+        } else {
+            motion?.draw(
+                canvas,
+                px,
+                py,
+                ph,
+                !playerLeft,
+                lift,
+                carried && lift < 1f || !carried && lift > 0f
+            )
+        }
     }
 
-    private fun nearCat(): Boolean {
-        if (catRoom != currentRoom || isEditMode) return false
-        if (carried) return true
-        return hypot(playerU - catU, playerV - catV) <= PET_INTERACTION_DISTANCE &&
-            navigation(currentRoom).canTravel(RoomNavigation.Point(playerU, playerV), RoomNavigation.Point(catU, catV))
+    private fun nearestInteractableCat(): CatProfile? {
+        if (isEditMode) return null
+        carriedCatId?.let { cid -> cats.firstOrNull { it.id == cid }?.let { return it } }
+        return cats.filter { cat ->
+            cat.room == currentRoom &&
+                hypot(playerU - cat.u, playerV - cat.v) <= PET_INTERACTION_DISTANCE &&
+                navigation(currentRoom).canTravel(RoomNavigation.Point(playerU, playerV), RoomNavigation.Point(cat.u, cat.v))
+        }.minByOrNull { hypot(playerU - it.u, playerV - it.v) }
     }
 
     private fun updatePetMenu(beforeRoom: RoomType, beforeU: Float, beforeV: Float) {
-        if (!nearCat()) {
-            petMenuActive = false
+        val near = nearestInteractableCat()
+        if (near == null) {
+            petMenuCatId = null
         } else if (carried || (beforeRoom == currentRoom &&
-                hypot(playerU - catU, playerV - catV) < hypot(beforeU - catU, beforeV - catV))) {
-            petMenuActive = true
+                hypot(playerU - near.u, playerV - near.v) < hypot(beforeU - near.u, beforeV - near.v))
+        ) {
+            petMenuCatId = near.id
+            if (activeCatId != near.id) {
+                activeCatId = near.id
+                eventListener?.onActiveCatSelected(near)
+                notifyStatsChanged()
+            }
         }
     }
 
-    private fun updateCatMessage(dt: Float) {
-        messageSeconds -= dt
+    private fun updateCatMessage(cat: CatProfile, dt: Float) {
+        cat.messageSeconds -= dt
         val emptyBowls = foodStock.bowls.isEmpty()
-        val canAskToPlay = !carried && activeActionState == null && energy >= 20
-        if (messageSeconds > 0f && catMessage.applies(hungerLevel, dirtiness, emptyBowls, canAskToPlay)) return
-        catMessage = CatRoutine.nextMessage(catMessage, hungerLevel, dirtiness, emptyBowls, canAskToPlay, routineRandom)
-        messageSeconds = 5f + routineRandom.nextFloat() * 3f
+        val canAskToPlay = carriedCatId != cat.id && cat.activeActionState == null && cat.energy >= 20
+        if (cat.messageSeconds > 0f && cat.message.applies(cat.hunger, cat.dirtiness, emptyBowls, canAskToPlay)) return
+        cat.message = CatRoutine.nextMessage(cat.message, cat.hunger, cat.dirtiness, emptyBowls, canAskToPlay, routineRandom)
+        cat.messageSeconds = 5f + routineRandom.nextFloat() * 3.5f
     }
 
-    private fun drawCatMessage(canvas: Canvas, showPetMenu: Boolean) {
+    private fun drawCatMessage(canvas: Canvas, cat: CatProfile, showPetMenu: Boolean) {
         val unit = roomRect.width()
-        val y = catHeadY - unit * (if (showPetMenu) .112f else .024f)
+        val y = cat.headScreenY - unit * (if (showPetMenu) .112f else .024f)
+        val stage = cat.lifeStage()
         val text = when {
-            currentRoom == RoomType.BATH_ROOM && animTimeSec < bathFinishedUntil -> "✨ Em sạch rồi!"
-            currentRoom == RoomType.BATH_ROOM && (bathingCat || dirtiness > 0) -> bathRoutine.step.hint
-            else -> catMessage.text
+            currentRoom == RoomType.BATH_ROOM && animTimeSec < cat.bathFinishedUntilSec -> "✨ Em sạch thơm rồi!"
+            currentRoom == RoomType.BATH_ROOM && cat.id == activeCatId && (cat.bathingActive || cat.dirtiness > 0) ->
+                cat.bathRoutine.step.hint
+            litterBox.isFull && cat.message == CatRoutine.Message.DIRTY -> "🪣 Khay cát đầy rồi!"
+            cat.message == CatRoutine.Message.CALM && cats.size > 1 -> "${stage.icon} ${cat.name}"
+            cat.message == CatRoutine.Message.CALM && stage != CatLifeStage.ADULT -> "${stage.icon} ${cat.name}"
+            else -> cat.message.text
         }
         menuPaint.isFakeBoldText = true
-        menuPaint.textSize = unit * .020f
+        menuPaint.textSize = unit * .019f
         val halfWidth = menuPaint.measureText(text) / 2f + unit * .012f
         val halfHeight = (menuPaint.descent() - menuPaint.ascent()) / 2f + unit * .006f
         val border = unit * .003f
 
         menuPaint.color = Color.WHITE
-        canvas.drawRoundRect(catHeadX - halfWidth - border, y - halfHeight - border,
-            catHeadX + halfWidth + border, y + halfHeight + border, halfHeight, halfHeight, menuPaint)
-        menuPaint.color = 0xffe0f7f1.toInt()
-        canvas.drawRoundRect(catHeadX - halfWidth, y - halfHeight, catHeadX + halfWidth, y + halfHeight,
-            halfHeight, halfHeight, menuPaint)
+        canvas.drawRoundRect(
+            cat.headScreenX - halfWidth - border, y - halfHeight - border,
+            cat.headScreenX + halfWidth + border, y + halfHeight + border, halfHeight, halfHeight, menuPaint
+        )
+        menuPaint.color = if (cat.id == activeCatId) 0xffd9f6ec.toInt() else 0xfff2fbf8.toInt()
+        canvas.drawRoundRect(
+            cat.headScreenX - halfWidth, y - halfHeight, cat.headScreenX + halfWidth, y + halfHeight,
+            halfHeight, halfHeight, menuPaint
+        )
         menuPaint.color = 0xff14423a.toInt()
-        canvas.drawText(text, catHeadX, y - (menuPaint.ascent() + menuPaint.descent()) / 2f, menuPaint)
+        canvas.drawText(text, cat.headScreenX, y - (menuPaint.ascent() + menuPaint.descent()) / 2f, menuPaint)
     }
 
-    private fun drawPetMenu(canvas: Canvas) {
+    private fun drawPetMenu(canvas: Canvas, cat: CatProfile) {
         val unit = roomRect.width()
-        val w = unit * .096f; val h = unit * .044f
+        val w = unit * .098f
+        val h = unit * .044f
         menuPaint.isFakeBoldText = true
         for (i in petActions.indices) {
-            val cx = catHeadX + (i - 1) * unit * .108f
-            val cy = catHeadY - unit * (if (i == 1) .053f else .015f)
+            val cx = cat.headScreenX + (i - 1) * unit * .108f
+            val cy = cat.headScreenY - unit * (if (i == 1) .053f else .015f)
             val bounds = actionBounds[i]
             bounds.set(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2)
             menuPaint.color = Color.WHITE
@@ -1493,101 +1896,94 @@ class LivingRoomGameView @JvmOverloads constructor(
             canvas.drawRoundRect(bounds, h / 2, h / 2, menuPaint)
             menuPaint.color = 0xff14423a.toInt()
             menuPaint.textSize = unit * .018f
-            canvas.drawText(if (carried && i == 0) "Thả mèo" else petActions[i], cx, cy - menuPaint.ascent() / 2 - menuPaint.descent() / 2, menuPaint)
+            val label = if (carriedCatId == cat.id && i == 0) "Thả mèo" else petActions[i]
+            canvas.drawText(label, cx, cy - menuPaint.ascent() / 2 - menuPaint.descent() / 2, menuPaint)
         }
     }
 
-    private fun usePetAction(index: Int) {
+    private fun usePetAction(cat: CatProfile, index: Int) {
+        activeCatId = cat.id
+        eventListener?.onActiveCatSelected(cat)
         if (index == 2) {
-            eventListener?.onCatTapped(dirtiness,health,hungerLevel)
-            return
-        }
-        cancelActiveAction()
-        resetCatPlan()
-        if (index == 0) {
-            if (!carried) { pickupU = catU; pickupV = catV }
-            carried = !carried
-            catU = playerU; catV = playerV
-            if (!carried) {
-                val item = getItemsInCurrentRoom().filter { usable(it) }
-                    .minByOrNull { hypot(it.u-catU,it.v-catV) }
-                if (item != null && hypot(item.u-catU,item.v-catV) <= .12f) {
-                    pursue(item)
+            // Play live crouching petting animation (person + 2-frame happy cat + hand-painted stroking hand + meow/purr)
+            // instead of opening the info popup!
+            if (carriedCatId == cat.id) carriedCatId = null
+            cancelActiveAction(cat)
+            resetCatPlan(cat)
+            petMenuCatId = null
+            val side = if (playerU >= cat.u) 1f else -1f
+            val desiredSpot = clampToPolygon(cat.u + side * 0.044f, cat.v + 0.004f, currentVisualPolygon())
+            navigation(currentRoom).nearestClear(RoomNavigation.Point(desiredSpot.x, desiredSpot.y))?.let { clear ->
+                if (hypot(clear.x - cat.u, clear.y - cat.v) <= PET_INTERACTION_DISTANCE) {
+                    playerU = clear.x
+                    playerV = clear.y
                 }
             }
-            setCatStateInternal(CatState.IDLE)
+            playerLeft = cat.u < playerU
+            cat.facingLeft = playerU < cat.u
+            livePetCatId = cat.id
+            livePetTimerSec = 2.6f
+            livePetHeartAccumSec = 0.45f
+            startTimedAction(cat, CatState.RELAXING, 2.8f)
+            cat.happiness = (cat.happiness + 10).coerceAtMost(100)
+            cat.health = (cat.health + 2).coerceAtMost(100)
+            awardCarePoints(cat, 2)
+            foodStock.recordCatCareAction()
+            onCatCareDailyHook?.invoke()
+            eventListener?.onMomentUnlocked(CatMoment.PURR_THERAPY, cat)
+            SoundManager.playMeow(if (cat.lifeStage() == CatLifeStage.BABY_KITTEN) 1.25f else 1.0f)
+            SoundManager.playPurr()
+            notifyStatsChanged()
+            invalidate()
+            return
+        }
+        cancelActiveAction(cat)
+        resetCatPlan(cat)
+        if (index == 0) {
+            SoundManager.playHappyChirp()
+            if (carriedCatId == cat.id) {
+                carriedCatId = null
+                cat.u = playerU
+                cat.v = playerV
+                val item = getItemsInCurrentRoom().filter { usable(it) }
+                    .minByOrNull { hypot(it.u - cat.u, it.v - cat.v) }
+                if (item != null && hypot(item.u - cat.u, item.v - cat.v) <= .12f) {
+                    pursue(cat, item)
+                }
+            } else {
+                pickupU = cat.u
+                pickupV = cat.v
+                carriedCatId = cat.id
+                cat.u = playerU
+                cat.v = playerV
+            }
+            setCatStateInternal(cat, CatState.IDLE)
         } else {
-            val toy = findActivityItem(CatState.PLAYING)
+            val toy = findActivityItem(cat, CatState.PLAYING)
             if (toy == null) {
-                android.widget.Toast.makeText(context,"Hãy đặt đồ chơi trong nhà trước.",android.widget.Toast.LENGTH_SHORT).show()
-                setCatStateInternal(CatState.IDLE)
+                android.widget.Toast.makeText(context, "Hãy đặt đồ chơi trong nhà trước.", android.widget.Toast.LENGTH_SHORT).show()
+                setCatStateInternal(cat, CatState.IDLE)
                 return
             }
-            carried = false
-            pursue(toy)
+            if (carriedCatId == cat.id) carriedCatId = null
+            pursue(cat, toy)
         }
     }
 
-    private fun drawCat(canvas: Canvas) {
-        val blend = lift*lift*(3f-2f*lift)
-        val u = if (carried && lift < 1f) pickupU+(playerU-pickupU)*blend else catU
-        val v = if (carried && lift < 1f) pickupV+(playerV-pickupV)*blend else catV
-        val sx = uToWorldX(u) + roomRect.width()*(if (playerLeft) -.016f else .016f)*blend
-        val sy = vToWorldY(v) - roomRect.width()*.068f*blend
-        val depthFraction = ((catV - 0.41f) / (0.85f - 0.41f)).coerceIn(0f, 1f)
+    private fun drawCat(canvas: Canvas, cat: CatProfile) {
+        val isCarriedThis = carriedCatId == cat.id || (!carried && lift > 0f && cat.id == activeCatId)
+        val blend = if (isCarriedThis) lift * lift * (3f - 2f * lift) else 0f
+        val u = if (carriedCatId == cat.id && lift < 1f) pickupU + (playerU - pickupU) * blend else cat.u
+        val v = if (carriedCatId == cat.id && lift < 1f) pickupV + (playerV - pickupV) * blend else cat.v
+        val sx = uToWorldX(u) + roomRect.width() * (if (playerLeft) -.016f else .016f) * blend
+        val sy = vToWorldY(v) - roomRect.width() * .068f * blend
+
+        val depthFraction = ((cat.v - 0.41f) / (0.85f - 0.41f)).coerceIn(0f, 1f)
         val perspectiveScale = 0.82f + 0.28f * depthFraction
-        val baseCatSize = roomRect.width() * HOME_CAT_SIZE * (1f - .44f * blend) * perspectiveScale
-
-        // Dynamic squash-and-stretch + bounce + tilt per state
-        var bobY = 0f
-        var scaleX = 1f
-        var scaleY = 1f
-        var tiltDeg = 0f
-
-        when (catState) {
-            CatState.MOVING -> {
-                // Play the 8 sliced walk frames purely with zero artificial distortion
-                bobY = 0f
-                scaleX = 1f
-                scaleY = 1f
-                tiltDeg = 0f
-            }
-            CatState.PLAYING -> {
-                val wave = sin(animTimeSec * 8f)
-                val smoothBounce = (1f - cos(animTimeSec * 8f)) * 0.5f
-                bobY = smoothBounce * (baseCatSize * 0.038f)
-                scaleX = 1f + 0.022f * wave
-                scaleY = 1f - 0.022f * wave
-                tiltDeg = wave * 2.0f
-            }
-            CatState.EATING -> {
-                val chomp = sin(animTimeSec * 10f)
-                scaleX = 1f + 0.018f * chomp
-                scaleY = 1f - 0.018f * chomp
-            }
-            CatState.SLEEPING, CatState.RELAXING -> {
-                val breath = sin(animTimeSec * 3.2f)
-                scaleX = 1f + 0.022f * breath
-                scaleY = 1f - 0.018f * breath
-            }
-            CatState.BATH_SOAP, CatState.BATH_TUB, CatState.BATH_RINSE -> {
-                val sway = sin(animTimeSec * 6f)
-                tiltDeg = sway * 2.5f
-                scaleX = 1f + 0.02f * sway
-                scaleY = 1f - 0.02f * sway
-            }
-            CatState.BATH_DRY -> {
-                // Fast fluffy fur shake when drying
-                val shake = sin(animTimeSec * 24f)
-                tiltDeg = shake * 4.0f
-                scaleX = 1f + 0.03f * abs(shake)
-            }
-            CatState.IDLE -> {
-                val breath = sin(animTimeSec * 2.6f)
-                bobY = breath * (baseCatSize * 0.012f)
-                scaleY = 1f + 0.012f * breath
-            }
-        }
+        val stageScale = cat.lifeStage().sizeScale
+        val heldScale = min(stageScale, 0.62f)
+        val effectiveScale = stageScale + (heldScale - stageScale) * blend
+        val baseCatSize = roomRect.width() * HOME_CAT_SIZE * effectiveScale * perspectiveScale * cat.breed.sizeMultiplier
 
         val shadowW = baseCatSize * 0.72f
         val shadowH = baseCatSize * 0.24f
@@ -1599,48 +1995,51 @@ class LivingRoomGameView @JvmOverloads constructor(
             shadowPaint
         )
 
-        if (catHighlightTimerSec > 0f) {
-            val pulse = 1f + 0.08f * sin(animTimeSec * 10f)
-            val rw = shadowW * 0.75f * pulse
-            val rh = shadowH * 0.85f * pulse
+        if (cat.id == activeCatId && (catHighlightTimerSec > 0f || cats.size > 1)) {
+            val pulse = 1f + 0.06f * sin(animTimeSec * 8f)
+            val rw = shadowW * 0.72f * pulse
+            val rh = shadowH * 0.82f * pulse
+            catFocusRingPaint.alpha = if (catHighlightTimerSec > 0f) 240 else 135
             canvas.drawOval(sx - rw, sy - rh, sx + rw, sy + rh, catFocusRingPaint)
         }
 
-        val bmp = selectAnimatedCatBitmap()
-
+        val pack = CatBreedSprites.getPack(context.assets, cat.breed)
+        val isBeingPetted = livePetTimerSec > 0f && livePetCatId == cat.id
+        val bmp = if (isBeingPetted) {
+            pack.pet[((animTimeSec * 3.4f).toInt()) % pack.pet.size]
+        } else {
+            selectAnimatedCatBitmap(cat)
+        }
         val halfW = baseCatSize / 2f
         val footOffset = baseCatSize * 0.10f
         destRect.set(
             sx - halfW,
-            sy - baseCatSize + footOffset - bobY,
+            sy - baseCatSize + footOffset,
             sx + halfW,
-            sy + footOffset - bobY
+            sy + footOffset
         )
-        catHeadX = sx
-        catHeadY = destRect.top - roomRect.width() * .012f
+        cat.headScreenX = sx
+        cat.headScreenY = destRect.top + baseCatSize * 0.08f
 
-        canvas.save()
-        canvas.rotate(tiltDeg, sx, sy)
-        canvas.scale(scaleX, scaleY, sx, sy)
-
-        // 1) Layer 1: Back outfit (Angel Wings / Hero Cape)
-        CatFashionRenderer.drawBackOutfit(canvas, destRect, catState, facingLeft, equippedBack)
-
-        // 2) Layer 2: Multi-Frame PNG Cat Sprite with dynamic Fur ColorMatrix filter
-        canvas.drawBitmap(bmp, null, destRect, catBitmapPaint)
-
-        // 3) Layer 3: Front & Head outfits (Collar/Bow/Scarf, Glasses, Hat/Crown/Bunny Ears)
-        CatFashionRenderer.drawFrontOutfits(
-            canvas,
-            destRect,
-            catState,
-            facingLeft,
-            equippedNeck,
-            equippedGlasses,
-            equippedHat
+        CatAnimationEngine.drawAnimatedCat(
+            canvas = canvas,
+            bmp = bmp,
+            bounds = destRect,
+            state = if (isBeingPetted) CatState.RELAXING else cat.state,
+            facingLeft = cat.facingLeft,
+            breed = cat.breed,
+            furColor = cat.furColor,
+            timeSec = animTimeSec,
+            seedOffset = cat.id * 1.17f,
+            walkPhase = cat.walkCycleDist,
+            happy = isBeingPetted || (cat.happiness >= 90 && cat.state == CatState.IDLE),
+            backOutfit = cat.equippedBack,
+            neckOutfit = cat.equippedNeck,
+            glassesOutfit = cat.equippedGlasses,
+            hatOutfit = cat.equippedHat,
+            drawAmbientFx = true,
+            isDedicatedBreedSprite = true
         )
-
-        canvas.restore()
     }
 
     private fun drawPlacedItem(canvas: Canvas, item: PlacedItem) {
@@ -1653,7 +2052,11 @@ class LivingRoomGameView @JvmOverloads constructor(
             canvas.drawOval(sx - r, sy - r * 0.55f, sx + r, sy + r * 0.55f, selectionRingPaint)
         }
 
-        ItemRenderer.drawItem(canvas, item.type, sx, sy, scale, item.flipped, foodStock.bowls[item.uid] != null)
+        val showFilled = when (item.type) {
+            GameItemType.LITTER_BOX -> litterBox.needsScooping
+            else -> foodStock.bowls[item.uid] != null
+        }
+        ItemRenderer.drawItem(canvas, item.type, sx, sy, scale, item.flipped, showFilled, animTimeSec)
     }
 
     private fun drawParticles(canvas: Canvas) {
@@ -1669,11 +2072,18 @@ class LivingRoomGameView @JvmOverloads constructor(
         }
     }
 
+    private fun findCatAtTouch(touchU: Float, touchV: Float): CatProfile? {
+        return cats.filter { it.room == currentRoom }
+            .minByOrNull { hypot(touchU - it.u, (touchV - (it.v - 0.04f))) }
+            ?.takeIf { hypot(touchU - it.u, (touchV - (it.v - 0.04f))) <= 0.085f }
+    }
+
     override fun onTouchEvent(event: MotionEvent): Boolean {
         scaleDetector.onTouchEvent(event)
         if (isPinching || event.pointerCount > 1) {
             isDraggingItem = false
             isPanningCamera = false
+            pettingCat = null
             return true
         }
 
@@ -1689,6 +2099,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                 lastTouchRawX = event.x
                 lastTouchRawY = event.y
                 isPanningCamera = false
+                petStrokeDistancePx = 0f
 
                 val hitItem = findPlacedItemAt(touchU, touchV)
                 if (isEditMode) {
@@ -1706,23 +2117,66 @@ class LivingRoomGameView @JvmOverloads constructor(
                         invalidate()
                         return true
                     }
+                } else if (isWandPlayMode) {
+                    val clamped = clampToPolygon(touchU, touchV, safePoly)
+                    wandU = clamped.x
+                    wandV = clamped.y
+                    wandActive = true
+                    invalidate()
+                } else {
+                    // Check if user started stroking directly on a cat when zoomed in (or close)!
+                    val touchedCat = findCatAtTouch(touchU, touchV)
+                    if (touchedCat != null && currentZoom >= 1.18f) {
+                        pettingCat = touchedCat
+                    }
                 }
                 return true
             }
 
             MotionEvent.ACTION_MOVE -> {
+                if (isWandPlayMode && wandActive) {
+                    val clamped = clampToPolygon(touchU, touchV, safePoly)
+                    wandU = clamped.x
+                    wandV = clamped.y
+                    invalidate()
+                    return true
+                }
                 if (isEditMode && isDraggingItem && selectedPlacedItem != null) {
                     val clamped = clampToPolygon(touchU, touchV, safePoly)
                     selectedPlacedItem?.let { sel ->
                         sel.u = clamped.x
                         sel.v = clamped.y
-                        // Auto-align wall-oriented furniture (sofas, tables, desks, TVs) when dragged near Left or Right wall
                         if (sel.type.autoAlignWall) {
                             if (clamped.x < 0.44f) sel.flipped = false
                             else if (clamped.x > 0.56f) sel.flipped = true
                         }
                     }
                     invalidate()
+                    return true
+                }
+
+                // Interactive Chin/Head Petting when rubbing finger over a cat!
+                val strokeTarget = pettingCat
+                if (!isEditMode && strokeTarget != null) {
+                    val stepPx = hypot(event.x - lastTouchRawX, event.y - lastTouchRawY)
+                    petStrokeDistancePx += stepPx
+                    lastTouchRawX = event.x
+                    lastTouchRawY = event.y
+                    if (petStrokeDistancePx >= MintUi.dp(context, 42f)) {
+                        petStrokeDistancePx = 0f
+                        activeCatId = strokeTarget.id
+                        strokeTarget.happiness = (strokeTarget.happiness + 4).coerceAtMost(100)
+                        if (strokeTarget.activeActionState == null) {
+                            startTimedAction(strokeTarget, CatState.RELAXING, 2.5f)
+                        }
+                        awardCarePoints(strokeTarget, 1)
+                        onCatCareDailyHook?.invoke()
+                        SoundManager.playPurr()
+                        eventListener?.onMomentUnlocked(CatMoment.PURR_THERAPY, strokeTarget)
+                        spawnParticle(strokeTarget.u, strokeTarget.v - 0.11f, "♪ Rừ rừ~ 💕", Color.parseColor("#FF80AB"))
+                        notifyStatsChanged()
+                        invalidate()
+                    }
                     return true
                 }
 
@@ -1746,8 +2200,15 @@ class LivingRoomGameView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 val wasDraggingItem = isDraggingItem
                 val wasPanning = isPanningCamera
+                val wasPettingMove = pettingCat != null && hypot(event.x - downRawX, event.y - downRawY) > 22f
                 isDraggingItem = false
                 isPanningCamera = false
+                pettingCat = null
+                if (isWandPlayMode) {
+                    wandActive = false
+                    invalidate()
+                    return true
+                }
 
                 if (wasDraggingItem) {
                     selectedPlacedItem?.let { movedItem ->
@@ -1755,33 +2216,69 @@ class LivingRoomGameView @JvmOverloads constructor(
                     }
                     return true
                 }
+                if (wasPettingMove) return true
 
                 if (!isEditMode && !wasPanning) {
-                    if (petMenuActive && nearCat()) {
-                        val hit = actionBounds.indexOfFirst { it.contains(uToWorldX(touchU),vToWorldY(touchV)) }
-                        if (hit >= 0) { usePetAction(hit); return true }
+                    val menuCat = petMenuCatId?.let { id -> cats.firstOrNull { it.id == id && it.room == currentRoom } }
+                    if (menuCat != null && nearestInteractableCat()?.id == menuCat.id) {
+                        val hit = actionBounds.indexOfFirst { it.contains(uToWorldX(touchU), vToWorldY(touchV)) }
+                        if (hit >= 0) {
+                            usePetAction(menuCat, hit)
+                            return true
+                        }
                     }
+
+                    // Tap directly on any cat in the room -> select & show info/focus!
+                    val tappedCat = findCatAtTouch(touchU, touchV)
+                    if (tappedCat != null) {
+                        activeCatId = tappedCat.id
+                        eventListener?.onActiveCatSelected(tappedCat)
+                        notifyStatsChanged()
+                        if (hypot(playerU - tappedCat.u, playerV - tappedCat.v) <= PET_INTERACTION_DISTANCE) {
+                            petMenuCatId = tappedCat.id
+                            SoundManager.playMeow(if (tappedCat.lifeStage() == CatLifeStage.BABY_KITTEN) 1.25f else 1.0f)
+                        } else {
+                            spawnParticle(tappedCat.u, tappedCat.v - 0.08f, "🕹️ Dùng joystick lại gần!", Color.parseColor("#26A69A"))
+                        }
+                        invalidate()
+                        return true
+                    }
+
                     val touch = RoomNavigation.Point(touchU, touchV)
                     val tappedDoor = doors.firstOrNull { it.from == currentRoom && it.line.contains(touch, .015f) }
                     if (tappedDoor != null) {
-                        walkPlayerTo(tappedDoor.point)
+                        spawnParticle(tappedDoor.point.x, tappedDoor.point.y - 0.06f, "🕹️ Dùng joystick đi qua cửa!", Color.parseColor("#26A69A"))
+                        invalidate()
                         return true
                     }
-                    val item = findPlacedItemAt(touchU,touchV)
+
+                    val item = findPlacedItemAt(touchU, touchV)
+                    if (item?.type == GameItemType.LITTER_BOX) {
+                        if (litterBox.scoopClean()) {
+                            cats.forEach { it.happiness = (it.happiness + 6).coerceAtMost(100) }
+                            awardCarePoints(activeCat, 1)
+                            foodStock.recordCatCareAction()
+                            spawnParticle(item.u, item.v - 0.08f, "✨ Khay cát sạch tinh!", Color.parseColor("#4DB6AC"))
+                            notifyStatsChanged()
+                        } else {
+                            spawnParticle(item.u, item.v - 0.08f, "🪣 Cát đang rất sạch!", Color.parseColor("#81C784"))
+                        }
+                        invalidate()
+                        return true
+                    }
                     if (item?.type == GameItemType.FOOD_BOWL && item.uid !in foodStock.bowls) {
                         onBowlTapped?.invoke(item)
                         return true
                     }
-                    if (catRoom == currentRoom && !carried && item?.type?.triggerState != null) {
-                        cancelActiveAction()
-                        resetCatPlan()
-                        pursue(item)
+                    val targetCat = activeCat.takeIf { it.room == currentRoom && carriedCatId != it.id }
+                        ?: cats.firstOrNull { it.room == currentRoom && carriedCatId != it.id }
+                    if (targetCat != null && item?.type?.triggerState != null) {
+                        cancelActiveAction(targetCat)
+                        resetCatPlan(targetCat)
+                        pursue(targetCat, item)
                         return true
                     }
-                    if (isInsidePolygon(touchU, touchV, visualPoly)) {
-                        walkPlayerTo(touch)
-                        return true
-                    }
+                    // Joystick-only movement: tapping empty floor no longer auto-walks the player.
                 }
             }
 
@@ -1791,6 +2288,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                 }
                 isDraggingItem = false
                 isPanningCamera = false
+                pettingCat = null
             }
         }
         return super.onTouchEvent(event)

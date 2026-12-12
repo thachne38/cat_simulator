@@ -5,10 +5,14 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
+import kotlin.math.cos
 import kotlin.math.min
+import kotlin.math.sin
 
 enum class RoomType(
     val id: String,
@@ -122,7 +126,9 @@ enum class GameItemType(
     TREAT_PLATTER("treat_platter", ShopCategory.CAT_TOYS, 110, "🍰", CatState.RELAXING),
     FISH_AQUARIUM("fish_aquarium", ShopCategory.ELECTRONICS, 310, "🐠", CatState.PLAYING, autoAlignWall = true),
     CAT_WHEEL("cat_wheel", ShopCategory.CAT_TOYS, 240, "🎡", CatState.PLAYING, autoAlignWall = true),
-    SUN_LOUNGER("sun_lounger", ShopCategory.HOUSEHOLD, 195, "🏖️", CatState.SLEEPING, autoAlignWall = true);
+    SUN_LOUNGER("sun_lounger", ShopCategory.HOUSEHOLD, 195, "🏖️", CatState.SLEEPING, autoAlignWall = true),
+    LITTER_BOX("litter_box", ShopCategory.CAT_TOYS, 75, "🪣", null, autoAlignWall = true),
+    SCRATCHING_POST("scratching_post", ShopCategory.CAT_TOYS, 95, "🪵", CatState.PLAYING);
 
     companion object {
         fun fromId(id: String): GameItemType? = entries.find { it.id == id }
@@ -163,9 +169,11 @@ internal fun PlacedItem.floorFootprint(): RoomNavigation.Footprint? {
         GameItemType.VANITY, GameItemType.TV_CONSOLE, GameItemType.KITCHEN_COUNTER,
         GameItemType.FISH_AQUARIUM, GameItemType.CAT_WHEEL -> 44f to 22f
         GameItemType.CAT_BED, GameItemType.CAT_TREE, GameItemType.CAT_BOX, GameItemType.DINING_CHAIR,
-        GameItemType.COFFEE_TABLE, GameItemType.FRIDGE_CREAM, GameItemType.RAIN_SHOWER -> 34f to 22f
+        GameItemType.COFFEE_TABLE, GameItemType.FRIDGE_CREAM, GameItemType.RAIN_SHOWER,
+        GameItemType.LITTER_BOX -> 34f to 22f
         GameItemType.ROBOT_VACUUM, GameItemType.FOOD_BOWL, GameItemType.SMART_TV,
-        GameItemType.RETRO_SPEAKER, GameItemType.RETRO_TV, GameItemType.TREAT_PLATTER -> 26f to 14f
+        GameItemType.RETRO_SPEAKER, GameItemType.RETRO_TV, GameItemType.TREAT_PLATTER,
+        GameItemType.SCRATCHING_POST -> 26f to 14f
         GameItemType.TOY_MOUSE, GameItemType.YARN_BALL, GameItemType.SOAP_BAR,
         GameItemType.HAIR_DRYER -> 14f to 9f
         else -> 21f to 14f
@@ -179,18 +187,47 @@ object ItemRenderer {
         style = Paint.Style.FILL
     }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#4E342E")
+        color = Color.parseColor("#543A2F")
         style = Paint.Style.STROKE
-        strokeWidth = 3.2f
+        strokeWidth = 2.4f
         strokeJoin = Paint.Join.ROUND
         strokeCap = Paint.Cap.ROUND
     }
+    private val highlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0x44FFFFFF
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
     private val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#333E2723")
+        color = Color.parseColor("#2A3E2723")
         style = Paint.Style.FILL
+    }
+    private val softShadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(0x46281910, 0x1E281910, 0x00281910),
+            floatArrayOf(0f, 0.58f, 1f),
+            Shader.TileMode.CLAMP
+        )
+    }
+    private val warmGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(0x68FFE082, 0x26FFF59D, 0x00FFF59D),
+            floatArrayOf(0f, 0.52f, 1f),
+            Shader.TileMode.CLAMP
+        )
     }
     private val tempRect = RectF()
     private val tempPath = Path()
+
+    private fun drawSoftShadow(canvas: Canvas, cx: Float, cy: Float, rx: Float, ry: Float) {
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.scale(rx, ry)
+        canvas.drawCircle(0f, 0f, 1f, softShadowPaint)
+        canvas.restore()
+    }
 
     // Exact isometric wall slope of living_room.png & bed_room.png (dy / dx = 0.415)
     private const val ISO_SLOPE = 0.415f
@@ -255,6 +292,10 @@ object ItemRenderer {
         tempPath.close()
         fillPaint.color = topColor
         canvas.drawPath(tempPath, fillPaint)
+        // Subtle sunlit specular highlight ridge along the front-top edges for studio 2.5D depth
+        highlightPaint.strokeWidth = (strokePaint.strokeWidth * 0.72f).coerceAtLeast(1f)
+        canvas.drawLine(isoX(ox, a1, b0), isoY(oy, a1, b0, z1), isoX(ox, a1, b1), isoY(oy, a1, b1, z1), highlightPaint)
+        canvas.drawLine(isoX(ox, a1, b1), isoY(oy, a1, b1, z1), isoX(ox, a0, b1), isoY(oy, a0, b1, z1), highlightPaint)
         if (drawOutline) canvas.drawPath(tempPath, strokePaint)
     }
 
@@ -283,7 +324,7 @@ object ItemRenderer {
         if (drawStroke) canvas.drawPath(tempPath, strokePaint)
     }
 
-    private fun drawFurniture(canvas: Canvas, type: GameItemType, sx: Float, sy: Float, scale: Float) {
+    private fun drawFurniture(canvas: Canvas, type: GameItemType, sx: Float, sy: Float, scale: Float, animTimeSec: Float) {
         val oak = 0xffbf905f.toInt()
         val walnut = 0xff815b45.toInt()
         val linen = 0xffffe7c5.toInt()
@@ -380,11 +421,25 @@ object ItemRenderer {
                 box(-14,-10,36,3,3,9,0xffcfd8dc.toInt())
             }
             GameItemType.FISH_AQUARIUM -> {
+                drawSoftShadow(canvas, sx, sy + 4f * scale, 48f * scale, 22f * scale)
                 box(-28,-13,0,56,26,22,walnut)
                 box(-26,-11,22,52,22,26,0xff4fc3f7.toInt())
+                // Living swimming tropical fish + swaying kelp + rising air bubbles!
+                val swimA = (sin(animTimeSec * 1.4f) * 14f).toInt()
+                val swimB = (cos(animTimeSec * 1.1f) * 12f).toInt()
+                box(-16 + swimA / 4, -4, 24, 3, 3, 12, 0xff43a047.toInt())
+                box(14, -6, 24, 3, 3, 14, 0xff2e7d32.toInt())
+                box(swimA - 6, 2, 31 + (sin(animTimeSec * 3.1f) * 2f).toInt(), 9, 4, 5, 0xffff7043.toInt())
+                box(-swimB - 3, -3, 38 + (cos(animTimeSec * 2.5f) * 2f).toInt(), 8, 4, 5, 0xffffd54f.toInt())
+                // Rising sparkling bubbles
+                fillPaint.color = 0xAAFFFFFF.toInt()
+                for (b in 0..2) {
+                    val p = ((animTimeSec * 0.7f + b * 0.33f) % 1f)
+                    val bx = isoX(sx, (-10f + b * 11f) * scale, 6f * scale)
+                    val by = isoY(sy, (-10f + b * 11f) * scale, 6f * scale, (26f + p * 20f) * scale)
+                    canvas.drawCircle(bx, by, (2.2f + b % 2) * scale, fillPaint)
+                }
                 box(-27,-12,48,54,24,4,walnut)
-                box(-10,0,30,10,4,6,0xffff8a65.toInt())
-                box(8,-3,36,8,4,5,0xffffd54f.toInt())
             }
             GameItemType.SUN_LOUNGER -> {
                 legs(34,15,8)
@@ -403,9 +458,10 @@ object ItemRenderer {
         sy: Float,
         scale: Float,
         flipped: Boolean = false,
-        bowlFull: Boolean = false
+        bowlFull: Boolean = false,
+        animTimeSec: Float = 0f
     ) {
-        strokePaint.strokeWidth = (3.0f * scale).coerceAtLeast(1.8f)
+        strokePaint.strokeWidth = (2.2f * scale).coerceAtLeast(1.3f)
 
         canvas.save()
         if (flipped) {
@@ -430,12 +486,15 @@ object ItemRenderer {
             GameItemType.FRIDGE_CREAM,
             GameItemType.KITCHEN_COUNTER,
             GameItemType.FISH_AQUARIUM,
-            GameItemType.SUN_LOUNGER -> drawFurniture(canvas,type,sx,sy,scale)
+            GameItemType.SUN_LOUNGER -> drawFurniture(canvas, type, sx, sy, scale, animTimeSec)
             GameItemType.COZY_RUG -> {
-                // Isometric Persian/Cozy Rug aligned parallel to the room tiles!
-                drawIsoFloorQuad(canvas, sx, sy, -54f * scale, -38f * scale, 54f * scale, 38f * scale, Color.parseColor("#E57373"), true)
+                // Detailed Isometric Woven Persian/Cozy Rug with golden embroidery & fringe tassels!
+                drawSoftShadow(canvas, sx, sy + 2f * scale, 72f * scale, 34f * scale)
+                drawIsoFloorQuad(canvas, sx, sy, -54f * scale, -38f * scale, 54f * scale, 38f * scale, Color.parseColor("#D86363"), true)
+                drawIsoFloorQuad(canvas, sx, sy, -47f * scale, -32f * scale, 47f * scale, 32f * scale, Color.parseColor("#FFE0B2"), false)
                 drawIsoFloorQuad(canvas, sx, sy, -42f * scale, -28f * scale, 42f * scale, 28f * scale, Color.parseColor("#FFCDD2"), false)
-                drawIsoFloorQuad(canvas, sx, sy, -24f * scale, -16f * scale, 24f * scale, 16f * scale, Color.parseColor("#EF5350"), true)
+                drawIsoFloorQuad(canvas, sx, sy, -24f * scale, -16f * scale, 24f * scale, 16f * scale, Color.parseColor("#E57373"), true)
+                drawIsoFloorQuad(canvas, sx, sy, -12f * scale, -8f * scale, 12f * scale, 8f * scale, Color.parseColor("#FFF8E1"), false)
             }
 
             // ---- 1. BỘ SOFA CAM HIỆN ĐẠI (Kê dọc cạnh tường Trái hoặc xoay sang tường Phải) ----
@@ -788,25 +847,44 @@ object ItemRenderer {
             GameItemType.FLOOR_FAN -> {
                 val fw = 36f * scale
                 val fh = 84f * scale
-                canvas.drawOval(sx - fw * 0.8f, sy - fw * 0.3f, sx + fw * 0.8f, sy + fw * 0.4f, shadowPaint)
+                drawSoftShadow(canvas, sx, sy + 2f * scale, fw * 0.85f, fw * 0.36f)
                 fillPaint.color = Color.parseColor("#CFD8DC")
                 canvas.drawOval(sx - fw * 0.65f, sy - 10f * scale, sx + fw * 0.65f, sy + 6f * scale, fillPaint)
                 canvas.drawOval(sx - fw * 0.65f, sy - 10f * scale, sx + fw * 0.65f, sy + 6f * scale, strokePaint)
                 tempRect.set(sx - 4f * scale, sy - fh * 0.75f, sx + 4f * scale, sy)
                 canvas.drawRect(tempRect, fillPaint)
                 canvas.drawRect(tempRect, strokePaint)
+                val hubY = sy - fh * 0.9f
                 fillPaint.color = Color.parseColor("#E1F5FE")
-                canvas.drawCircle(sx, sy - fh * 0.9f, fw * 0.75f, fillPaint)
-                canvas.drawCircle(sx, sy - fh * 0.9f, fw * 0.75f, strokePaint)
-                fillPaint.color = Color.parseColor("#29B6F6")
-                canvas.drawCircle(sx, sy - fh * 0.9f, fw * 0.35f, fillPaint)
+                canvas.drawCircle(sx, hubY, fw * 0.75f, fillPaint)
+                // Smoothly rotating fan blades!
+                canvas.save()
+                canvas.rotate((animTimeSec * 360f) % 360f, sx, hubY)
+                fillPaint.color = Color.parseColor("#4FC3F7")
+                for (k in 0..2) {
+                    canvas.save()
+                    canvas.rotate(k * 120f, sx, hubY)
+                    canvas.drawOval(sx - fw * 0.16f, hubY - fw * 0.62f, sx + fw * 0.16f, hubY - fw * 0.08f, fillPaint)
+                    canvas.restore()
+                }
+                canvas.restore()
+                canvas.drawCircle(sx, hubY, fw * 0.75f, strokePaint)
+                fillPaint.color = Color.parseColor("#0288D1")
+                canvas.drawCircle(sx, hubY, fw * 0.22f, fillPaint)
             }
 
             GameItemType.FLOOR_LAMP -> {
                 val lw = 34f * scale
                 val lh = 92f * scale
-                canvas.drawOval(sx - lw * 0.75f, sy - lw * 0.3f, sx + lw * 0.75f, sy + lw * 0.35f, shadowPaint)
-                fillPaint.color = Color.parseColor("#FFB300")
+                drawSoftShadow(canvas, sx, sy + 2f * scale, lw * 0.82f, lw * 0.34f)
+                // Warm pulsing ambient light pool illuminating the cozy room!
+                val glowPulse = 1f + sin(animTimeSec * 2.2f) * 0.06f
+                canvas.save()
+                canvas.translate(sx, sy - lh * 0.85f)
+                canvas.scale(lw * 2.6f * glowPulse, lw * 2.6f * glowPulse)
+                canvas.drawCircle(0f, 0f, 1f, warmGlowPaint)
+                canvas.restore()
+                fillPaint.color = Color.parseColor("#D49B2A")
                 canvas.drawOval(sx - lw * 0.6f, sy - 8f * scale, sx + lw * 0.6f, sy + 6f * scale, fillPaint)
                 canvas.drawOval(sx - lw * 0.6f, sy - 8f * scale, sx + lw * 0.6f, sy + 6f * scale, strokePaint)
                 tempRect.set(sx - 3.5f * scale, sy - lh * 0.8f, sx + 3.5f * scale, sy)
@@ -821,6 +899,10 @@ object ItemRenderer {
                 tempPath.close()
                 canvas.drawPath(tempPath, fillPaint)
                 canvas.drawPath(tempPath, strokePaint)
+                // Pleated lampshade highlight lines
+                highlightPaint.strokeWidth = 1.6f * scale
+                canvas.drawLine(sx - lw * 0.22f, sy - lh * 1.08f, sx - lw * 0.36f, sy - lh * 0.72f, highlightPaint)
+                canvas.drawLine(sx + lw * 0.22f, sy - lh * 1.08f, sx + lw * 0.36f, sy - lh * 0.72f, highlightPaint)
             }
 
             // ---- Bathroom Items ----
@@ -859,12 +941,13 @@ object ItemRenderer {
                         val palm = type == GameItemType.PALM
                         val lavender = type == GameItemType.LAVENDER
                         val green = 0xff418553.toInt()
+                        val swayDeg = sin(animTimeSec * 2.1f + sx * 0.01f) * 3.2f
                         for (n in -3..3) {
                             val x = n * (if (palm) 9 else 5)
                             val y = (if (palm) -67 else -56) + kotlin.math.abs(n)*3
                             bar(0,-16,if (palm) 0 else x,if (palm) -54 else y,3f,green)
                             canvas.save()
-                            canvas.rotate(n*(if (palm) 24f else 9f),if (palm) 0f else x.toFloat(),if (palm) -54f else y.toFloat())
+                            canvas.rotate(n*(if (palm) 24f else 9f) + swayDeg,if (palm) 0f else x.toFloat(),if (palm) -54f else y.toFloat())
                             oval(if (palm) 0 else x,if (palm) -65 else y,
                                 if (lavender) 4 else 6,if (lavender) 7 else 16,
                                 if (lavender) 0xffa487ce.toInt() else if (n%2==0) green else 0xff75ab58.toInt())
@@ -880,7 +963,7 @@ object ItemRenderer {
             GameItemType.BATHTUB -> {
                 val bw = 72f * scale
                 val bh = 46f * scale
-                canvas.drawOval(sx - bw * 1.05f, sy - bh * 0.5f, sx + bw * 1.05f, sy + bh * 0.7f, shadowPaint)
+                drawSoftShadow(canvas, sx, sy + 4f * scale, bw * 1.12f, bh * 0.62f)
                 fillPaint.color = Color.parseColor("#FFFFFF")
                 tempRect.set(sx - bw, sy - bh * 1.3f, sx + bw, sy + bh * 0.4f)
                 canvas.drawRoundRect(tempRect, 26f * scale, 26f * scale, fillPaint)
@@ -888,10 +971,12 @@ object ItemRenderer {
                 fillPaint.color = Color.parseColor("#81D4FA")
                 canvas.drawOval(sx - bw * 0.85f, sy - bh * 1.35f, sx + bw * 0.85f, sy - bh * 0.45f, fillPaint)
                 canvas.drawOval(sx - bw * 0.85f, sy - bh * 1.35f, sx + bw * 0.85f, sy - bh * 0.45f, strokePaint)
+                // Gently bobbing iridescent bath foam bubbles
+                val bBob = sin(animTimeSec * 2.6f) * 2.5f * scale
                 fillPaint.color = Color.parseColor("#E1F5FE")
-                canvas.drawCircle(sx - bw * 0.45f, sy - bh * 0.95f, 11f * scale, fillPaint)
-                canvas.drawCircle(sx - bw * 0.2f, sy - bh * 1.05f, 13f * scale, fillPaint)
-                canvas.drawCircle(sx + bw * 0.35f, sy - bh * 0.9f, 12f * scale, fillPaint)
+                canvas.drawCircle(sx - bw * 0.45f, sy - bh * 0.95f + bBob, 11f * scale, fillPaint)
+                canvas.drawCircle(sx - bw * 0.2f, sy - bh * 1.05f - bBob, 13f * scale, fillPaint)
+                canvas.drawCircle(sx + bw * 0.35f, sy - bh * 0.9f + bBob * 0.8f, 12f * scale, fillPaint)
                 fillPaint.color = Color.parseColor("#FFD54F")
                 canvas.drawCircle(sx - bw * 0.7f, sy + bh * 0.4f, 7f * scale, fillPaint)
                 canvas.drawCircle(sx + bw * 0.7f, sy + bh * 0.4f, 7f * scale, fillPaint)
@@ -985,6 +1070,43 @@ object ItemRenderer {
                 canvas.drawCircle(sx, sy - r * 1.05f, r * 0.74f, strokePaint)
                 fillPaint.color = Color.parseColor("#FFF8E1")
                 canvas.drawCircle(sx, sy - r * 1.05f, r * 0.52f, fillPaint)
+            }
+
+            GameItemType.LITTER_BOX -> {
+                val u = scale
+                drawIsoFloorQuad(canvas, sx, sy + 2f * u, -28f * u, -20f * u, 28f * u, 20f * u, Color.parseColor("#2A3E2723"))
+                // Mint tray rim
+                drawIsoBox(canvas, sx, sy, -26f * u, -18f * u, 0f, 26f * u, 18f * u, 14f * u, Color.parseColor("#80CBC4"), Color.parseColor("#26A69A"), Color.parseColor("#4DB6AC"))
+                // Clean mineral sand surface inside tray
+                drawIsoBox(canvas, sx, sy, -22f * u, -14f * u, 12f * u, 22f * u, 14f * u, 15f * u, Color.parseColor("#EFEBE9"), Color.parseColor("#D7CCC8"), Color.parseColor("#E0E0E0"))
+                // Little scoop resting on side
+                drawIsoBox(canvas, sx, sy, 22f * u, -6f * u, 4f * u, 29f * u, 6f * u, 18f * u, Color.parseColor("#FFB74D"), Color.parseColor("#F57C00"), Color.parseColor("#FB8C00"))
+                if (bowlFull) {
+                    // Needs scooping indicator clumps
+                    fillPaint.color = Color.parseColor("#8D6E63")
+                    canvas.drawCircle(sx - 6f * u, sy - 14f * u, 4.5f * u, fillPaint)
+                    canvas.drawCircle(sx + 5f * u, sy - 12f * u, 3.8f * u, fillPaint)
+                }
+            }
+
+            GameItemType.SCRATCHING_POST -> {
+                val u = scale
+                drawIsoFloorQuad(canvas, sx, sy + 2f * u, -24f * u, -24f * u, 24f * u, 24f * u, Color.parseColor("#2A3E2723"))
+                // Plush mint-cream base pad
+                drawIsoBox(canvas, sx, sy, -22f * u, -22f * u, 0f, 22f * u, 22f * u, 7f * u, Color.parseColor("#FFF8E1"), Color.parseColor("#BCAAA4"), Color.parseColor("#D7CCC8"))
+                // Sisal rope column with textured rings
+                tempRect.set(sx - 9f * u, sy - 64f * u, sx + 9f * u, sy - 4f * u)
+                fillPaint.color = Color.parseColor("#D7B899")
+                canvas.drawRoundRect(tempRect, 6f * u, 6f * u, fillPaint)
+                canvas.drawRoundRect(tempRect, 6f * u, 6f * u, strokePaint)
+                for (ry in 12..58 step 8) {
+                    canvas.drawLine(sx - 8f * u, sy - ry * u, sx + 8f * u, sy - (ry - 2) * u, strokePaint)
+                }
+                // Cute dangling pom-pom toy
+                canvas.drawLine(sx + 8f * u, sy - 62f * u, sx + 18f * u, sy - 44f * u, strokePaint)
+                fillPaint.color = Color.parseColor("#F48FB1")
+                canvas.drawCircle(sx + 18f * u, sy - 40f * u, 6.5f * u, fillPaint)
+                canvas.drawCircle(sx + 18f * u, sy - 40f * u, 6.5f * u, strokePaint)
             }
         }
 

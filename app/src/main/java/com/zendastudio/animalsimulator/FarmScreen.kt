@@ -10,6 +10,10 @@ import android.os.SystemClock
 import android.text.TextUtils
 import android.view.*
 import android.widget.*
+import com.zendastudio.animalsimulator.domain.FarmPopupGateway
+import com.zendastudio.animalsimulator.presentation.FarmPopupUiState
+import com.zendastudio.animalsimulator.presentation.FarmPopupViewModel
+import com.zendastudio.animalsimulator.presentation.FarmSheetPage
 import kotlin.math.*
 import kotlin.random.Random
 
@@ -38,12 +42,16 @@ class FarmScreen(
     private lateinit var skipCheckpoint: Button
 
     private val clearHint = Runnable { hint.visibility = View.GONE }
-    private var panel: View? = null
+    private val sheetHost = MintUi.MintOverlaySheetHost(this)
+    private val popupViewModel: FarmPopupViewModel
+    private var unsubscribePopup: (() -> Unit)? = null
     private var subtitleBar: NpcSubtitleDialogueBar? = null
-    private var parentPanel: (() -> Unit)? = null
     private val stick = Joystick360View(context)
     private var stickX = 0f
     private var stickY = 0f
+
+    private val isPanelOpen: Boolean
+        get() = sheetHost.isShowing
 
     private data class ZoneAnchor(val zone: FarmPlotZone, val cx: Float, val cy: Float)
 
@@ -71,6 +79,27 @@ class FarmScreen(
 
     init {
         state.ensureOrdersFilled()
+        popupViewModel = FarmPopupViewModel(
+            gateway = object : FarmPopupGateway {
+                override val farmState: FarmState get() = state
+                override fun placedItems(): List<PlacedItem> = placedItemsProvider()
+                override fun applyChapterReward(claim: ChapterRewardClaim) {
+                    SoundManager.playCoin()
+                    onClaimChapterReward(claim)
+                    refreshHud()
+                }
+                override fun currentGold(): Int = gold()
+                override fun craftBouquetItemToBag(item: GameItemType) = onCraftBouquetItem(item)
+                override fun rewardGold(amount: Int) = onRewardGold(amount)
+                override fun unlockPlotZone(zone: FarmPlotZone): Boolean = onUnlockPlotZone(zone)
+                override fun playCoinSound() = SoundManager.playCoin()
+                override fun playHarvestSound() = SoundManager.playHarvest()
+                override fun persistAndRefresh() {
+                    onChanged()
+                    refreshHud()
+                }
+            }
+        )
         scene = ScrollingFarmCanvas(context)
         addView(scene, LayoutParams(-1, -1))
 
@@ -140,8 +169,8 @@ class FarmScreen(
         stick.contentDescription = "Điều khiển nhân vật 360 độ"
         stick.listener = object : Joystick360View.OnJoystickMoveListener {
             override fun onMove(dx: Float, dy: Float, strength: Float, angleDegrees: Float) {
-                stickX = if (panel == null) dx else 0f
-                stickY = if (panel == null) dy else 0f
+                stickX = if (!isPanelOpen) dx else 0f
+                stickY = if (!isPanelOpen) dy else 0f
                 scene.stopMovement()
                 scene.postInvalidateOnAnimation()
             }
@@ -178,6 +207,15 @@ class FarmScreen(
         refreshHud()
         notice("Dùng joystick góc dưới trái để di chuyển, trồng trọt và mở rộng khu vườn!")
         scene.updateAction()
+        unsubscribePopup = popupViewModel.uiState.observe { popupState ->
+            renderPopupState(popupState)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        unsubscribePopup?.invoke()
+        unsubscribePopup = null
+        super.onDetachedFromWindow()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -260,11 +298,9 @@ class FarmScreen(
         }
 
     fun back() {
-        val parent = parentPanel
         when {
             subtitleBar != null -> closeSubtitleBar()
-            parent != null -> parent()
-            panel != null -> closePanel()
+            popupViewModel.navigateBack() -> Unit
             else -> onExit()
         }
     }
@@ -279,71 +315,85 @@ class FarmScreen(
 
     private fun closePanel() {
         closeSubtitleBar()
-        panel?.let { removeView(it) }
-        panel = null
-        parentPanel = null
-        refreshHud()
-        scene.updateAction()
+        if (popupViewModel.uiState.value.isOpen) {
+            popupViewModel.close()
+        } else if (sheetHost.isShowing) {
+            sheetHost.dismiss()
+            refreshHud()
+            scene.updateAction()
+        }
     }
 
-    private fun sheet(title: String, wide: Boolean = false, parent: (() -> Unit)? = null): LinearLayout {
-        closePanel()
-        parentPanel = parent
+    private fun renderPopupState(ui: FarmPopupUiState) {
+        val page = ui.page
+        if (page == null) {
+            if (sheetHost.isShowing) {
+                sheetHost.dismiss()
+                refreshHud()
+                scene.updateAction()
+            }
+            return
+        }
+
+        closeSubtitleBar()
         stickX = 0f
         stickY = 0f
         scene.stopMovement()
         hint.removeCallbacks(clearHint)
         hint.visibility = View.GONE
-        val shade = FrameLayout(context).apply {
-            setBackgroundColor(0x700F2C27)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setOnClickListener { closePanel() }
+
+        val title = when (page) {
+            is FarmSheetPage.UnlockZone -> "🔓 Mở Khóa ${page.zone.title}"
+            is FarmSheetPage.Seeds -> if (page.plotIndex == null) "🌱 Hạt Giống (Lv.${state.level})" else "🌱 Chọn Hạt Gieo"
+            is FarmSheetPage.SeedDetail -> "${page.crop.icon} ${page.crop.title}"
+            FarmSheetPage.Inventory -> "🎒 Kho Nông Trại"
+            is FarmSheetPage.CropDetail -> "${page.crop.icon} ${page.crop.title}"
+            is FarmSheetPage.FishDetail -> "${page.fish.icon} ${page.fish.title}"
+            FarmSheetPage.Kitchen -> "🍲 Nhà Bếp & Cắm Hoa"
+            is FarmSheetPage.MealRecipe -> "${page.meal.icon} ${page.meal.title}"
+            FarmSheetPage.Orders -> "📋 Đơn Hàng Làng Mèo"
+            FarmSheetPage.StoryJournal -> "📖 Nhật Ký • Lv.${state.level}"
         }
-        val maxW = if (wide) dp(500) else dp(420)
-        val card = object : LinearLayout(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val width = minOf(MeasureSpec.getSize(widthMeasureSpec), maxW)
-                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+        val badge = when (page) {
+            FarmSheetPage.Orders,
+            FarmSheetPage.Kitchen,
+            is FarmSheetPage.Seeds,
+            is FarmSheetPage.UnlockZone -> "🪙 ${ui.gold}"
+            FarmSheetPage.Inventory -> "⭐ Lv.${ui.level}"
+            FarmSheetPage.StoryJournal -> "⭐ Lv.${ui.level}"
+            else -> null
+        }
+        val wide = when (page) {
+            FarmSheetPage.Inventory,
+            FarmSheetPage.Kitchen,
+            FarmSheetPage.Orders,
+            FarmSheetPage.StoryJournal -> true
+            else -> false
+        }
+
+        sheetHost.showOrUpdate(
+            title = title,
+            badge = badge,
+            maxWidthDp = if (wide) 500f else 420f,
+            showBack = ui.hasParentPage,
+            preserveScroll = ui.preserveScroll,
+            onHeaderAction = { popupViewModel.navigateBack() },
+            onBackdropClick = { popupViewModel.close() }
+        ) { rows ->
+            when (page) {
+                is FarmSheetPage.UnlockZone -> renderUnlockZoneBody(rows, page.zone, ui.feedback)
+                is FarmSheetPage.Seeds -> renderSeedsBody(rows, page.plotIndex)
+                is FarmSheetPage.SeedDetail -> renderSeedDetailBody(rows, page.crop, page.plotIndex)
+                FarmSheetPage.Inventory -> renderInventoryBody(rows)
+                is FarmSheetPage.CropDetail -> renderCropDetailBody(rows, page.crop)
+                is FarmSheetPage.FishDetail -> renderFishDetailBody(rows, page.fish)
+                FarmSheetPage.Kitchen -> renderKitchenBody(rows, ui.feedback)
+                is FarmSheetPage.MealRecipe -> renderMealRecipeBody(rows, page.meal, page.fromInventory, ui.feedback)
+                FarmSheetPage.Orders -> renderOrdersBody(rows, ui.feedback)
+                FarmSheetPage.StoryJournal -> renderStoryJournalBody(rows, ui.feedback)
             }
-        }.apply {
-            orientation = LinearLayout.VERTICAL
-            isClickable = true
-            elevation = dp(10).toFloat()
-            setPadding(dp(16), dp(12), dp(16), dp(14))
-            background = MintUi.popupDrawable(context, 22f)
-            clipToOutline = true
         }
-        val heading = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        heading.addView(
-            line(title, 16.5f, bold = true).apply { maxLines = 1 },
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        heading.addView(
-            button(if (parent == null) "✕" else "❮", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) { back() }.apply {
-                contentDescription = if (parent == null) "Đóng" else "Quay lại"
-                setPadding(0, 0, 0, 0)
-            },
-            LinearLayout.LayoutParams(dp(34), dp(34))
-        )
-        card.addView(heading)
-        card.addView(View(context).apply { setBackgroundColor(0x88CBE8DF.toInt()) }, LinearLayout.LayoutParams(-1, dp(1)).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(8)
-        })
-        val rows = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(1), dp(2), dp(1), dp(8))
-        }
-        MintUi.addScrollableBody(card, rows)
-        shade.addView(card, LayoutParams(-1, -2, Gravity.CENTER))
-        panel = shade
         scene.updateAction()
-        addView(shade, LayoutParams(-1, -1))
-        card.alpha = 0f
-        card.scaleX = 0.92f
-        card.scaleY = 0.92f
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(155L).start()
-        return rows
     }
 
     private data class Tile(val icon: String, val name: String, val detail: String, val tint: Int = Color.WHITE, val open: () -> Unit)
@@ -401,7 +451,13 @@ class FarmScreen(
     }
 
     private fun openUnlockZoneSheet(zone: FarmPlotZone) {
-        val rows = sheet("🔓 Mở Khóa ${zone.title}")
+        popupViewModel.open(FarmSheetPage.UnlockZone(zone))
+    }
+
+    private fun renderUnlockZoneBody(rows: LinearLayout, zone: FarmPlotZone, feedback: String?) {
+        if (!feedback.isNullOrBlank()) {
+            rows.addView(line(feedback, 12.5f, bold = true))
+        }
         rows.addView(
             MintUi.infoBox(
                 context,
@@ -411,14 +467,10 @@ class FarmScreen(
         )
         val affordable = gold() >= zone.unlockCost
         rows.addView(button(if (affordable) "🔓 Mở Khóa Ngay (${zone.unlockCost} 🪙)" else "Cần thêm ${zone.unlockCost - gold()} 🪙") {
-            if (onUnlockPlotZone(zone)) {
-                SoundManager.playCoin()
-                closePanel()
-                refreshHud()
-                notice("🎉 Đã mở khóa ${zone.title} (+6 ô đất mới)!")
+            val res = popupViewModel.onUnlockZone(zone)
+            if (res.success) {
+                notice(res.message)
                 scene.postInvalidateOnAnimation()
-            } else {
-                notice("Chưa đủ vàng để mở khóa ${zone.title}.")
             }
         }.apply {
             isEnabled = affordable
@@ -427,44 +479,54 @@ class FarmScreen(
     }
 
     private fun seeds(index: Int? = null) {
-        val rows = sheet(if (index == null) "🌱 Hạt Giống (Lv.${state.level})" else "🌱 Chọn Hạt Gieo")
+        popupViewModel.open(FarmSheetPage.Seeds(index))
+    }
+
+    private fun renderSeedsBody(rows: LinearLayout, index: Int?) {
         rows.addView(MintUi.infoBox(context, "Chọn giống cây phù hợp cấp độ. Chạm từng ô để xem thời gian lớn & sản lượng."))
         grid(rows, FarmCrop.entries.map { crop ->
             val unlocked = crop.minLevel <= state.level
             val price = if (unlocked) "🪙 ${crop.seedPrice}" else "🔒 Lv.${crop.minLevel}"
             Tile(crop.icon, crop.title, price, if (unlocked) Color.WHITE else MintUi.CARD_MUTED) {
-                val detail = sheet("${crop.icon} ${crop.title}") { seeds(index) }
-                detail.addView(
-                    MintUi.infoBox(
-                        context,
-                        "Giá giống: ${crop.seedPrice} 🪙   •   Sản lượng: ${crop.harvestYield} quả\n" +
-                            "Thời gian lớn: ${crop.growSeconds}s   •   Kinh nghiệm: +${crop.xpReward} XP"
-                    )
-                )
-                if (!unlocked) {
-                    detail.addView(line("🔒 Cần Cấp độ Gắn kết Lv.${crop.minLevel} (hiện Lv.${state.level})", 12.5f, bold = true))
-                } else {
-                    detail.addView(button(if (index == null) "🌱 Chọn hạt này" else "🌱 Gieo hạt ngay") {
-                        closePanel()
-                        if (index == null) {
-                            scene.queuedSeed = crop
-                            notice("Đã chọn ${crop.title}. Đến ô đất đã cuốc để gieo!")
-                        } else {
-                            notice(if (onPlant(index, crop)) "Đã gieo ${crop.title}! Tưới nước 💧 để nhanh lớn." else "Không đủ vàng.")
-                            refreshHud()
-                            scene.updateAction()
-                        }
-                    }.apply {
-                        isEnabled = gold() >= crop.seedPrice
-                        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
-                    })
-                }
+                popupViewModel.open(FarmSheetPage.SeedDetail(crop, index))
             }
         })
     }
 
+    private fun renderSeedDetailBody(rows: LinearLayout, crop: FarmCrop, index: Int?) {
+        val unlocked = crop.minLevel <= state.level
+        rows.addView(
+            MintUi.infoBox(
+                context,
+                "Giá giống: ${crop.seedPrice} 🪙   •   Sản lượng: ${crop.harvestYield} quả\n" +
+                    "Thời gian lớn: ${crop.growSeconds}s   •   Kinh nghiệm: +${crop.xpReward} XP"
+            )
+        )
+        if (!unlocked) {
+            rows.addView(line("🔒 Cần Cấp độ Gắn kết Lv.${crop.minLevel} (hiện Lv.${state.level})", 12.5f, bold = true))
+        } else {
+            rows.addView(button(if (index == null) "🌱 Chọn hạt này" else "🌱 Gieo hạt ngay") {
+                popupViewModel.close()
+                if (index == null) {
+                    scene.queuedSeed = crop
+                    notice("Đã chọn ${crop.title}. Đến ô đất đã cuốc để gieo!")
+                } else {
+                    notice(if (onPlant(index, crop)) "Đã gieo ${crop.title}! Tưới nước 💧 để nhanh lớn." else "Không đủ vàng.")
+                    refreshHud()
+                    scene.updateAction()
+                }
+            }.apply {
+                isEnabled = gold() >= crop.seedPrice
+                layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            })
+        }
+    }
+
     private fun inventory() {
-        val rows = sheet("🎒 Kho Nông Trại", wide = true)
+        popupViewModel.open(FarmSheetPage.Inventory)
+    }
+
+    private fun renderInventoryBody(rows: LinearLayout) {
         rows.addView(
             MintUi.infoBox(
                 context,
@@ -475,31 +537,42 @@ class FarmScreen(
         grid(rows, FarmCrop.entries.map { crop ->
             val qty = state.produce[crop] ?: 0
             Tile(crop.icon, crop.title, "×$qty") {
-                sheet("${crop.icon} ${crop.title}", parent = ::inventory)
-                    .addView(MintUi.infoBox(context, "Trong kho: $qty\nTổng đã thu hoạch: ${state.harvestedByCrop[crop] ?: 0}"))
+                popupViewModel.open(FarmSheetPage.CropDetail(crop))
             }
         })
         rows.addView(MintUi.sectionLabel(context, "🐟 Thủy sản Ao Cá"))
         grid(rows, PondFish.entries.map { f ->
             val qty = state.fish[f] ?: 0
             Tile(f.icon, f.title, "×$qty", 0xFFEAF9F5.toInt()) {
-                sheet("${f.icon} ${f.title}", parent = ::inventory)
-                    .addView(MintUi.infoBox(context, "Trong kho: $qty\nCâu tại Ao Cá (Mở từ Lv.${f.minLevel})"))
+                popupViewModel.open(FarmSheetPage.FishDetail(f))
             }
         })
         rows.addView(MintUi.sectionLabel(context, "🍲 Món ăn đã nấu"))
         grid(rows, FarmMeal.entries.map { meal ->
             val qty = state.meals[meal] ?: 0
             Tile(meal.icon, meal.title, "×$qty", MintUi.HONEY_BG) {
-                recipe(meal, parent = ::inventory)
+                popupViewModel.open(FarmSheetPage.MealRecipe(meal, fromInventory = true))
             }
         })
     }
 
-    private fun kitchen(feedback: String? = null) {
-        val rows = sheet("🍲 Nhà Bếp & Cắm Hoa", wide = true)
+    private fun renderCropDetailBody(rows: LinearLayout, crop: FarmCrop) {
+        val qty = state.produce[crop] ?: 0
+        rows.addView(MintUi.infoBox(context, "Trong kho: $qty\nTổng đã thu hoạch: ${state.harvestedByCrop[crop] ?: 0}"))
+    }
+
+    private fun renderFishDetailBody(rows: LinearLayout, fish: PondFish) {
+        val qty = state.fish[fish] ?: 0
+        rows.addView(MintUi.infoBox(context, "Trong kho: $qty\nCâu tại Ao Cá (Mở từ Lv.${fish.minLevel})"))
+    }
+
+    private fun kitchen() {
+        popupViewModel.open(FarmSheetPage.Kitchen)
+    }
+
+    private fun renderKitchenBody(rows: LinearLayout, feedback: String?) {
         rows.addView(MintUi.infoBox(context, "Nấu bữa ngon cho mèo cưng, giao Đơn hàng Làng Mèo hoặc cắm hoa vừa trồng thành đồ trang trí nhà cửa!"))
-        if (feedback != null) {
+        if (!feedback.isNullOrBlank()) {
             rows.addView(line(feedback, 12.5f, bold = true))
         }
         rows.addView(MintUi.sectionLabel(context, "🍳 Món Ăn Nông Trại"))
@@ -512,7 +585,9 @@ class FarmScreen(
                 ready -> MintUi.CARD_READY
                 else -> Color.WHITE
             }
-            Tile(meal.icon, meal.title, label, tint) { recipe(meal) }
+            Tile(meal.icon, meal.title, label, tint) {
+                popupViewModel.open(FarmSheetPage.MealRecipe(meal, fromInventory = false))
+            }
         })
         rows.addView(MintUi.sectionLabel(context, "💐 Cắm Bình Hoa Trang Trí Nhà (Vào Túi Đồ)"))
         FlowerBouquetRecipe.entries.forEach { rec ->
@@ -527,22 +602,12 @@ class FarmScreen(
                 trailingBadge = if (ready) "💐 Cắm ngay" else "Thiếu hoa",
                 highlighted = ready
             ) {
-                val crafted = state.craftBouquet(rec)
-                if (crafted != null) {
-                    SoundManager.playHarvest()
-                    onCraftBouquetItem(crafted)
-                    onChanged()
-                    refreshHud()
-                    kitchen("✅ Đã cắm xong ${rec.icon} ${rec.title} và cất vào Túi Đồ Trang Trí ở nhà!")
-                } else {
-                    kitchen("Hãy gieo trồng & thu hoạch đủ hoa (${req}) rồi quay lại cắm nhé!")
-                }
+                popupViewModel.onCraftBouquet(rec)
             }
         }
     }
 
-    private fun recipe(meal: FarmMeal, feedback: String? = null, parent: () -> Unit = ::kitchen) {
-        val rows = sheet("${meal.icon} ${meal.title}", parent = parent)
+    private fun renderMealRecipeBody(rows: LinearLayout, meal: FarmMeal, fromInventory: Boolean, feedback: String?) {
         val reqParts = mutableListOf<String>()
         meal.ingredients.forEach { (crop, count) ->
             reqParts.add("${crop.icon} ${crop.title} ${state.produce[crop] ?: 0}/$count")
@@ -562,22 +627,21 @@ class FarmScreen(
         }
         rows.addView(line(feedback ?: "Trong kho: ${state.meals[meal] ?: 0} phần", 12.5f, bold = feedback != null))
         rows.addView(button("🍳 Nấu 1 phần") {
-            if (state.cook(meal)) {
-                onChanged()
-                refreshHud()
-                recipe(meal, "✅ Đã nấu xong 1 ${meal.title}!", parent)
-            }
+            popupViewModel.onCookMeal(meal, fromInventory)
         }.apply {
             isEnabled = state.canCook(meal)
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
         })
     }
 
-    private fun openOrdersBoard(feedback: String? = null) {
+    private fun openOrdersBoard() {
+        popupViewModel.open(FarmSheetPage.Orders)
+    }
+
+    private fun renderOrdersBody(rows: LinearLayout, feedback: String?) {
         state.ensureOrdersFilled()
-        val rows = sheet("📋 Đơn Hàng Làng Mèo", wide = true)
         rows.addView(MintUi.infoBox(context, "Đã giao: ${state.ordersCompleted} đơn   •   🪙 ${gold()}   •   ⭐ Lv.${state.level}"))
-        if (feedback != null) {
+        if (!feedback.isNullOrBlank()) {
             rows.addView(line(feedback, 12.5f, bold = true))
         }
         state.activeOrders.forEachIndexed { idx, order ->
@@ -597,21 +661,11 @@ class FarmScreen(
             box.addView(line("Cần: ${order.summaryRequirements(state)}", 12.5f, secondary = true))
             val btnRow = LinearLayout(context).apply { gravity = Gravity.END }
             btnRow.addView(button("🔄 Đổi", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
-                StoryProgression.refreshOrder(state, idx)
-                onChanged()
-                openOrdersBoard("Đã đổi đơn hàng #${idx + 1}.")
+                popupViewModel.onRefreshOrder(idx)
             })
             btnRow.addView(Space(context), LinearLayout.LayoutParams(dp(6), 1))
             btnRow.addView(button("🚚 Giao hàng") {
-                val res = StoryProgression.deliverOrder(state, idx)
-                if (res != null) {
-                    SoundManager.playCoin()
-                    onRewardGold(res.goldEarned)
-                    onChanged()
-                    refreshHud()
-                    val lvlMsg = if (res.levelsGained > 0) " 🎉 Lên Lv.${state.level}!" else ""
-                    openOrdersBoard("✅ Giao xong: +${res.goldEarned} 🪙, +${res.xpEarned} XP!$lvlMsg")
-                }
+                popupViewModel.onDeliverOrder(idx)
             }.apply { isEnabled = ready })
             box.addView(btnRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
             rows.addView(box, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
@@ -718,9 +772,12 @@ class FarmScreen(
         )
     }
 
-    private fun openStoryJournal(feedback: String? = null) {
-        val rows = sheet("📖 Nhật Ký • Lv.${state.level}", wide = true)
-        if (feedback != null) {
+    private fun openStoryJournal() {
+        popupViewModel.open(FarmSheetPage.StoryJournal)
+    }
+
+    private fun renderStoryJournalBody(rows: LinearLayout, feedback: String?) {
+        if (!feedback.isNullOrBlank()) {
             rows.addView(line(feedback, 12.8f, bold = true))
         }
         val placed = placedItemsProvider()
@@ -749,12 +806,7 @@ class FarmScreen(
             )
             val claimable = goals.all { it.completed }
             rows.addView(button(if (claimable) "🎉 Nhận Thưởng Chương ${chapter.number}" else "Đang thực hiện...") {
-                val claimed = StoryProgression.claimCurrentChapter(state, placed)
-                if (claimed != null) {
-                    onClaimChapterReward(claimed)
-                    refreshHud()
-                    openStoryJournal("🎊 Hoàn thành ${claimed.chapterTitle}! Nhận ${claimed.summaryText}")
-                }
+                popupViewModel.onClaimChapter()
             }.apply {
                 isEnabled = claimable
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
@@ -773,12 +825,7 @@ class FarmScreen(
                 highlighted = canClaim
             )
             rows.addView(button("🎁 Mở Rương (+180 🪙 +100 XP)") {
-                val claimed = StoryProgression.claimPrestigeChest(state)
-                if (claimed != null) {
-                    onClaimChapterReward(claimed)
-                    refreshHud()
-                    openStoryJournal("🎉 Đã nhận Rương Mùa Vụ: ${claimed.summaryText}!")
-                }
+                popupViewModel.onClaimPrestigeChest()
             }.apply {
                 isEnabled = canClaim
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
@@ -1081,12 +1128,12 @@ class FarmScreen(
         fun updateAction() {
             val lm = nearbyLandmark()
             if (lm != skippedLandmark) skippedLandmark = null
-            val showSkip = panel == null && subtitleBar == null && workingPlot < 0 && !isFishing() &&
+            val showSkip = !isPanelOpen && subtitleBar == null && workingPlot < 0 && !isFishing() &&
                 (lm == Landmark.KITCHEN || lm == Landmark.ORDERS || lm == Landmark.MERCHANT) && lm != skippedLandmark
             val skipVis = if (showSkip) View.VISIBLE else View.GONE
             if (skipCheckpoint.visibility != skipVis) skipCheckpoint.visibility = skipVis
 
-            if (panel != null || subtitleBar != null) {
+            if (isPanelOpen || subtitleBar != null) {
                 if (action.visibility != View.GONE) action.visibility = View.GONE
                 return
             }
@@ -1147,7 +1194,7 @@ class FarmScreen(
         }
 
         fun interact() {
-            if (panel != null || workingPlot >= 0) return
+            if (isPanelOpen || workingPlot >= 0) return
             if (fishPhase == FishingPhase.BITE_TIMING) {
                 resolveFishingTap()
                 return
@@ -1245,7 +1292,7 @@ class FarmScreen(
         }
 
         override fun onTouchEvent(e: MotionEvent): Boolean {
-            if (panel != null) return false
+            if (isPanelOpen) return false
             // Instant zero-latency tap response during fishing bite timing bar!
             if (e.actionMasked == MotionEvent.ACTION_DOWN && isFishing()) {
                 performClick()
@@ -1373,7 +1420,7 @@ class FarmScreen(
             val scale = worldScale()
             val worldStep = dtSec * FarmerAnimator.UNIFIED_SCREEN_SPEED * 720f
             val busy = workingPlot >= 0 || isFishing()
-            val steering = panel == null && !busy && (stickX != 0f || stickY != 0f)
+            val steering = !isPanelOpen && !busy && (stickX != 0f || stickY != 0f)
             val prevWx = playerWx
             val prevWy = playerWy
 
@@ -1506,20 +1553,13 @@ class FarmScreen(
                 if (zRight < -80f || zLeft > width + 80f || zBottom < -80f || zTop > height + 80f) continue
 
                 if (za.zone in state.unlockedZones) {
-                    // Clean straight garden stone edging tightly framing the 3x2 flush grid
-                    shapePaint.style = Paint.Style.FILL
-                    shapePaint.color = 0x557B8D86
-                    c.drawRoundRect(zLeft, zTop, zRight, zBottom, 8f * scale, 8f * scale, shapePaint)
-                    shapePaint.style = Paint.Style.STROKE
-                    shapePaint.color = 0x99CFDCD7.toInt()
-                    shapePaint.strokeWidth = 2f * scale
-                    c.drawRoundRect(zLeft, zTop, zRight, zBottom, 8f * scale, 8f * scale, shapePaint)
+                    // Weathered rustic garden timber edging grounded into the lush meadow grass
+                    FarmBotanicalRenderer.drawUnlockedZoneBorder(c, zLeft, zTop, zRight, zBottom, scale)
                 } else {
-                    // Locked expansion meadow zone with straight 3x2 faint preview grid + price sign
+                    // Locked expansion meadow zone with subtle natural rope/wood stake preview + price sign
                     shapePaint.style = Paint.Style.FILL
-                    shapePaint.color = 0x34E8EEEC
+                    shapePaint.color = 0x26D9E4DC
                     c.drawRoundRect(zLeft, zTop, zRight, zBottom, 10f * scale, 10f * scale, shapePaint)
-                    // Subtle faint grid lines previewing the 6 flush tiles waiting to be unlocked
                     shapePaint.style = Paint.Style.STROKE
                     shapePaint.color = 0x44FFFFFF
                     shapePaint.strokeWidth = 1.6f * scale
@@ -1551,13 +1591,13 @@ class FarmScreen(
                 }
             }
 
-            // Draw straight edge-to-edge rectangular soil tiles:
-            //   Untilled / Post-harvest = Light Gray-White (#E6ECEA)
-            //   Tilled                  = Warm Plowed Brown (#8B5A34)
-            //   Planted                 = Rich Fertile Brown (#7A4D2B / dark damp #533118 when watered)
-            val tileHalfW = (bedStepX * 0.5f - 1.5f) * scale
-            val tileHalfH = (bedStepY * 0.5f - 1.5f) * scale
-            val tileRad = 3.5f * scale
+            // Draw realistic normal-lit flush rectangular soil tiles:
+            //   Untilled / Post-harvest = Pale sunlit dry ash-white mineral earth
+            //   Tilled                  = Warm plowed chestnut loam with 3D normal-lit furrows
+            //   Planted                 = Rich fertile humus brown (glistening dark espresso when watered)
+            val tileHalfW = (bedStepX * 0.5f - 1.2f) * scale
+            val tileHalfH = (bedStepY * 0.5f - 1.2f) * scale
+            val realNowMs = System.currentTimeMillis()
             for (bed in beds) {
                 if (!state.isPlotUnlocked(bed.index)) continue
                 val bx = w2sx(bed.wx)
@@ -1571,117 +1611,44 @@ class FarmScreen(
 
                 val plot = state.plots[bed.index]
                 val isTilled = bed.index in state.tilled
+                val remaining = plot?.remainingSeconds(realNowMs) ?: 0L
+                val isWet = plot != null && plot.watered && remaining > 0L
 
-                when {
-                    plot != null -> {
-                        val isWet = plot.watered && plot.remainingSeconds(System.currentTimeMillis()) > 0L
-                        shapePaint.style = Paint.Style.FILL
-                        shapePaint.color = if (isWet) 0xFF533118.toInt() else 0xFF7B4E2C.toInt()
-                        c.drawRoundRect(leftEdge, topEdge, rightEdge, bottomEdge, tileRad, tileRad, shapePaint)
-                        // Subtle fertile soil ridges underneath the crops
-                        shapePaint.color = if (isWet) 0xFF3E2310.toInt() else 0xFF633B1E.toInt()
-                        for (rowIdx in -1..1) {
-                            val ry = by + rowIdx * 16f * scale
-                            c.drawRect(leftEdge + 6f * scale, ry - 2f * scale, rightEdge - 6f * scale, ry + 2f * scale, shapePaint)
-                        }
-                        shapePaint.style = Paint.Style.STROKE
-                        shapePaint.color = if (isWet) 0xFF3A200E.toInt() else 0xFF5A361B.toInt()
-                        shapePaint.strokeWidth = 2f * scale
-                        c.drawRoundRect(leftEdge, topEdge, rightEdge, bottomEdge, tileRad, tileRad, shapePaint)
-                    }
-                    isTilled -> {
-                        // Tilled warm brown earth ready for seeds
-                        shapePaint.style = Paint.Style.FILL
-                        shapePaint.color = 0xFF8B5A34.toInt()
-                        c.drawRoundRect(leftEdge, topEdge, rightEdge, bottomEdge, tileRad, tileRad, shapePaint)
-                        // Crisp horizontal plow furrows
-                        shapePaint.style = Paint.Style.STROKE
-                        shapePaint.strokeCap = Paint.Cap.ROUND
-                        for (rowIdx in -1..1) {
-                            val ry = by + rowIdx * 16f * scale
-                            shapePaint.color = 0xFF5E381A.toInt()
-                            shapePaint.strokeWidth = 4.2f * scale
-                            c.drawLine(leftEdge + 11f * scale, ry, rightEdge - 11f * scale, ry, shapePaint)
-                            shapePaint.color = 0x88BC885B.toInt()
-                            shapePaint.strokeWidth = 2f * scale
-                            c.drawLine(leftEdge + 12f * scale, ry - 3f * scale, rightEdge - 12f * scale, ry - 3f * scale, shapePaint)
-                        }
-                        shapePaint.color = 0xFF5A371B.toInt()
-                        shapePaint.strokeWidth = 2f * scale
-                        c.drawRoundRect(leftEdge, topEdge, rightEdge, bottomEdge, tileRad, tileRad, shapePaint)
-                    }
-                    else -> {
-                        // Untilled or freshly harvested: crisp light gray-white resting soil tile!
-                        shapePaint.style = Paint.Style.FILL
-                        shapePaint.color = 0xFFE6ECEA.toInt()
-                        c.drawRoundRect(leftEdge, topEdge, rightEdge, bottomEdge, tileRad, tileRad, shapePaint)
-                        // Soft top bevel highlight for clean 2.5D depth
-                        shapePaint.color = 0xFFF4F8F7.toInt()
-                        c.drawRect(leftEdge + 2f * scale, topEdge + 2f * scale, rightEdge - 2f * scale, topEdge + 8f * scale, shapePaint)
-                        // Tiny realistic pale pebbles/grain speckles
-                        shapePaint.color = 0xFFC5D2CE.toInt()
-                        c.drawCircle(bx - 24f * scale, by - 6f * scale, 2.4f * scale, shapePaint)
-                        c.drawCircle(bx + 18f * scale, by + 11f * scale, 2.8f * scale, shapePaint)
-                        c.drawCircle(bx + 6f * scale, by - 12f * scale, 2.0f * scale, shapePaint)
-                        shapePaint.style = Paint.Style.STROKE
-                        shapePaint.color = 0xFFB4C3BE.toInt()
-                        shapePaint.strokeWidth = 2f * scale
-                        c.drawRoundRect(leftEdge, topEdge, rightEdge, bottomEdge, tileRad, tileRad, shapePaint)
-                    }
+                val soilState = when {
+                    isWet -> FarmBotanicalRenderer.SoilVisualState.PLANTED_WET
+                    plot != null -> FarmBotanicalRenderer.SoilVisualState.PLANTED_DRY
+                    isTilled -> FarmBotanicalRenderer.SoilVisualState.TILLED_DRY
+                    else -> FarmBotanicalRenderer.SoilVisualState.DRY_UNTILLED
                 }
+                FarmBotanicalRenderer.drawSoilTile(
+                    canvas = c,
+                    left = leftEdge,
+                    top = topEdge,
+                    right = rightEdge,
+                    bottom = bottomEdge,
+                    plotIndex = bed.index,
+                    state = soilState,
+                    scale = scale
+                )
 
                 if (plot != null) {
-                    val left = plot.remainingSeconds(System.currentTimeMillis())
                     val stage = when {
-                        left == 0L -> 2
-                        left < plot.crop.growSeconds / 2 -> 1
+                        remaining == 0L -> 2
+                        remaining < plot.crop.growSeconds / 2 -> 1
                         else -> 0
                     }
-                    val offsets = listOf(-24f to -10f, 24f to -10f, -22f to 12f, 22f to 12f)
-                    for ((idxC, off) in offsets.withIndex()) {
-                        val cx = bx + off.first * scale
-                        val cy = by + off.second * scale
-                        val leafSway = sway * (if (idxC % 2 == 0) 2.2f else -2f) * scale
-                        when (stage) {
-                            0 -> {
-                                shapePaint.style = Paint.Style.FILL
-                                shapePaint.color = 0xFF4CAF50.toInt()
-                                c.drawOval(cx - 7f * scale + leafSway, cy - 10f * scale, cx + 1f * scale + leafSway, cy - 2f * scale, shapePaint)
-                                shapePaint.color = 0xFF81C784.toInt()
-                                c.drawOval(cx - 1f * scale + leafSway, cy - 12f * scale, cx + 8f * scale + leafSway, cy - 3f * scale, shapePaint)
-                            }
-                            1 -> {
-                                shapePaint.style = Paint.Style.FILL
-                                shapePaint.color = 0xFF2E7D32.toInt()
-                                c.drawCircle(cx - 6f * scale + leafSway, cy - 8f * scale, 8.5f * scale, shapePaint)
-                                c.drawCircle(cx + 6f * scale + leafSway, cy - 8f * scale, 8.5f * scale, shapePaint)
-                                shapePaint.color = 0xFF43A047.toInt()
-                                c.drawCircle(cx + leafSway, cy - 13f * scale, 9.5f * scale, shapePaint)
-                            }
-                            else -> {
-                                shapePaint.style = Paint.Style.FILL
-                                shapePaint.color = 0xFF2E7D32.toInt()
-                                c.drawCircle(cx - 7f * scale + leafSway, cy - 7f * scale, 9f * scale, shapePaint)
-                                c.drawCircle(cx + 7f * scale + leafSway, cy - 7f * scale, 9f * scale, shapePaint)
-                                shapePaint.color = 0xFF4CAF50.toInt()
-                                c.drawCircle(cx + leafSway, cy - 11f * scale, 9.5f * scale, shapePaint)
-                                textPaint.color = Color.WHITE
-                                textPaint.textSize = 20f * scale
-                                c.drawText(plot.crop.icon, cx + leafSway, cy - 3f * scale, textPaint)
-                            }
-                        }
-                    }
-                    if (left == 0L) {
-                        val pulse = (sin(now / 300.0 + bed.index) * 0.5 + 0.5).toFloat()
-                        shapePaint.style = Paint.Style.FILL
-                        shapePaint.color = Color.argb((125 + pulse * 120).toInt(), 255, 241, 118)
-                        c.drawCircle(bx - 16f * scale, by - 26f * scale, (2.6f + pulse * 2f) * scale, shapePaint)
-                        c.drawCircle(bx + 18f * scale, by - 20f * scale, (2.2f + pulse * 1.8f) * scale, shapePaint)
-                    } else if (plot.watered) {
-                        textPaint.color = Color.WHITE
-                        textPaint.textSize = 15f * scale
-                        c.drawText("💧", bx, by - 24f * scale, textPaint)
-                    }
+                    FarmBotanicalRenderer.drawPlantedCrops(
+                        canvas = c,
+                        cx = bx,
+                        cy = by,
+                        plotIndex = bed.index,
+                        crop = plot.crop,
+                        stage = stage,
+                        watered = isWet,
+                        ready = remaining == 0L,
+                        scale = scale,
+                        nowMs = now
+                    )
                 }
             }
 
@@ -1780,44 +1747,22 @@ class FarmScreen(
                         val py = w2sy(playerWy)
                         drawShadow(c, px, py + 2f * scale, 34f * scale, 12f * scale)
                         val interactingNow = workingPlot >= 0 || now < waterAnimUntil
-                        if (interactingNow) {
-                            val bob = sin(now / 95.0).toFloat() * 2.5f * scale
-                            motion.drawInteracting(c, px, py, charH, facingRight, bob)
-                        } else {
-                            motion.draw(c, px, py, charH, facingRight, 0f, isFishing())
-                        }
-                        if (workingPlot >= 0) {
-                            c.save()
-                            c.rotate((sin(now / 66.0) * 36).toFloat(), px, py - 32f * scale)
-                            textPaint.color = Color.WHITE
-                            textPaint.textSize = 32f * scale
-                            c.drawText("⛏️", px + (if (facingRight) 28f else -28f) * scale, py - 18f * scale, textPaint)
-                            c.restore()
-                        } else if (isFishing()) {
-                            // Draw curved wooden fishing rod held by player + fishing line + bobber in the Koi Pond!
-                            val handX = px + (if (facingRight) 18f else -18f) * scale
-                            val handY = py - charH * 0.44f
-                            val rodFlex = if (fishPhase == FishingPhase.BITE_TIMING) sin(now / 45.0).toFloat() * 8f * scale else sin(now / 360.0).toFloat() * 2f * scale
-                            val tipX = w2sx(0f) + (if (facingRight) -10f else 10f) * scale
-                            val tipY = w2sy(-255f) - 72f * scale + rodFlex
+                        if (isFishing()) {
+                            // Dedicated standing-with-bamboo-rod fishing sprite facing the Koi Pond!
+                            val facePondRight = 0f >= playerWx
+                            val rodPullDeg = if (fishPhase == FishingPhase.BITE_TIMING) {
+                                sin(now / 52.0).toFloat() * 5.2f + 2.5f
+                            } else {
+                                sin(now / 420.0).toFloat() * 1.4f
+                            }
+                            val (tipX, tipY) = motion.drawFishing(c, px, py, charH, facePondRight, rodPullDeg)
                             val bobberX = w2sx(0f)
                             val bobberDip = if (fishPhase == FishingPhase.BITE_TIMING) (8f + abs(sin(now / 55.0).toFloat()) * 7f) * scale else sin(now / 300.0).toFloat() * 2.5f * scale
                             val bobberY = w2sy(-258f) + bobberDip
 
-                            // Curved bamboo/wood fishing rod
-                            pathShape.reset()
-                            pathShape.moveTo(handX, handY)
-                            pathShape.quadTo((handX + tipX) * 0.5f, minOf(handY, tipY) - 34f * scale, tipX, tipY)
+                            // Taut glistening fishing line from the real bamboo rod tip directly to the pond bobber!
                             shapePaint.style = Paint.Style.STROKE
                             shapePaint.strokeCap = Paint.Cap.ROUND
-                            shapePaint.color = 0xFF6D4C2D.toInt()
-                            shapePaint.strokeWidth = 4.2f * scale
-                            c.drawPath(pathShape, shapePaint)
-                            shapePaint.color = 0xFFB6834D.toInt()
-                            shapePaint.strokeWidth = 2.2f * scale
-                            c.drawPath(pathShape, shapePaint)
-
-                            // Taut fishing line into the pond
                             shapePaint.color = 0xDDECF7FF.toInt()
                             shapePaint.strokeWidth = 1.6f * scale
                             c.drawLine(tipX, tipY, bobberX, bobberY, shapePaint)
@@ -1835,6 +1780,19 @@ class FarmScreen(
                             c.drawCircle(bobberX, bobberY - 3f * scale, 5.5f * scale, shapePaint)
                             shapePaint.color = Color.WHITE
                             c.drawCircle(bobberX, bobberY + 2f * scale, 4.5f * scale, shapePaint)
+                        } else if (interactingNow) {
+                            val bob = sin(now / 95.0).toFloat() * 2.5f * scale
+                            motion.drawInteracting(c, px, py, charH, facingRight, bob)
+                            if (workingPlot >= 0) {
+                                c.save()
+                                c.rotate((sin(now / 66.0) * 36).toFloat(), px, py - 32f * scale)
+                                textPaint.color = Color.WHITE
+                                textPaint.textSize = 32f * scale
+                                c.drawText("⛏️", px + (if (facingRight) 28f else -28f) * scale, py - 18f * scale, textPaint)
+                                c.restore()
+                            }
+                        } else {
+                            motion.draw(c, px, py, charH, facingRight, 0f, false)
                         }
                     }
                 }

@@ -229,6 +229,9 @@ class CatBreedActivityPack(
     val relax: Array<Bitmap>,
     val eat: Array<Bitmap>,
     val play: Array<Bitmap>,
+    val pounce: Array<Bitmap>,
+    val scratch: Array<Bitmap>,
+    val watch: Array<Bitmap>,
     val bath: Array<Bitmap>,
     val groom: Bitmap,
     val pet: Array<Bitmap>
@@ -268,6 +271,9 @@ object CatBreedSprites {
             relax = arrayOf(decodeAsset(assets, "$base/relax_1.png"), decodeAsset(assets, "$base/relax_2.png")),
             eat = Array(4) { i -> decodeAsset(assets, "$base/eat_${i + 1}.png") },
             play = Array(4) { i -> decodeAsset(assets, "$base/play_${i + 1}.png") },
+            pounce = Array(4) { i -> decodeAsset(assets, "$base/pounce_${i + 1}.png") },
+            scratch = arrayOf(decodeAsset(assets, "$base/scratch_1.png"), decodeAsset(assets, "$base/scratch_2.png")),
+            watch = arrayOf(decodeAsset(assets, "$base/watch_1.png"), decodeAsset(assets, "$base/watch_2.png")),
             bath = arrayOf(decodeAsset(assets, "$base/bath_1.png"), decodeAsset(assets, "$base/bath_2.png")),
             groom = decodeAsset(assets, "$base/groom.png"),
             pet = arrayOf(decodeAsset(assets, "$base/pet_1.png"), decodeAsset(assets, "$base/pet_2.png"))
@@ -345,37 +351,45 @@ object CatBreedRenderer {
         state: CatState,
         facingLeft: Boolean,
         blinking: Boolean = false,
-        happyBlush: Boolean = false
+        happyBlush: Boolean = false,
+        visualPose: CatVisualPose? = null
     ) {
-        val anchors = CatFashionRenderer.getAnchorsForPose(state, facingLeft)
+        val pose = CatPoseAnchorRegistry.resolveVisualPose(state, facingLeft, visualPose)
+        val rig = CatPoseAnchorRegistry.getRig(pose)
+        val eyeAnchor = rig.eyes
         val w = bounds.width()
         val h = bounds.height()
         val s = w / 205f
-        val ex = bounds.left + anchors.eyesCenter.x * w
-        val ey = bounds.top + anchors.eyesCenter.y * h
-        val isSide = anchors.isSideProfileLeft || anchors.isSideProfileRight
+        val ex = bounds.left + eyeAnchor.x * w
+        val ey = bounds.top + eyeAnchor.y * h
+        val isSide = eyeAnchor.viewMode == AnchorViewMode.SIDE_LEFT || eyeAnchor.viewMode == AnchorViewMode.SIDE_RIGHT
 
-        // Periodic natural blink eyelid arcs
-        if (blinking && state != CatState.SLEEPING && state != CatState.RELAXING) {
-            stroke.color = 0xCC4E342E.toInt()
+        canvas.save()
+        canvas.translate(ex, ey)
+        canvas.rotate(eyeAnchor.angleDeg)
+
+        // Periodic natural blink eyelid arcs aligned to exact eye anchor
+        if (blinking && (pose == CatVisualPose.SIT || pose == CatVisualPose.WALK_LEFT || pose == CatVisualPose.WALK_RIGHT)) {
+            stroke.color = 0xCC4A2B18.toInt()
             stroke.strokeWidth = (2.4f * s).coerceAtLeast(1.1f)
             if (isSide) {
-                canvas.drawArc(ex - 6f * s, ey - 2f * s, ex + 6f * s, ey + 5f * s, 10f, 160f, false, stroke)
+                canvas.drawArc(-6.5f * s, -2f * s, 6.5f * s, 5f * s, 10f, 160f, false, stroke)
             } else {
-                canvas.drawArc(ex - 16f * s, ey - 2f * s, ex - 4f * s, ey + 5f * s, 10f, 160f, false, stroke)
-                canvas.drawArc(ex + 4f * s, ey - 2f * s, ex + 16f * s, ey + 5f * s, 10f, 160f, false, stroke)
+                canvas.drawArc(-25f * s, -2f * s, -13f * s, 5f * s, 10f, 160f, false, stroke)
+                canvas.drawArc(13f * s, -2f * s, 25f * s, 5f * s, 10f, 160f, false, stroke)
             }
         }
 
         // Soft pastel rosy blush when petted / relaxing / purring
-        if (happyBlush) {
+        if (happyBlush && pose != CatVisualPose.SLEEP && pose != CatVisualPose.BATH) {
             fill.color = 0x52FF80AB
             if (isSide) {
-                canvas.drawOval(ex - 4f * s, ey + 5f * s, ex + 8f * s, ey + 12f * s, fill)
+                canvas.drawOval(-4f * s, 6f * s, 8f * s, 13f * s, fill)
             } else {
-                canvas.drawOval(ex - 20f * s, ey + 5f * s, ex - 9f * s, ey + 12f * s, fill)
-                canvas.drawOval(ex + 9f * s, ey + 5f * s, ex + 20f * s, ey + 12f * s, fill)
+                canvas.drawOval(-29f * s, 6f * s, -17f * s, 13f * s, fill)
+                canvas.drawOval(17f * s, 6f * s, 29f * s, 13f * s, fill)
             }
         }
+        canvas.restore()
     }
 }

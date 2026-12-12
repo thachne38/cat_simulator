@@ -44,12 +44,14 @@ object CatAnimationEngine {
         glassesOutfit: CatOutfit? = null,
         hatOutfit: CatOutfit? = null,
         drawAmbientFx: Boolean = true,
-        isDedicatedBreedSprite: Boolean = false
+        isDedicatedBreedSprite: Boolean = false,
+        visualPose: CatVisualPose? = null
     ) {
         val t = timeSec + seedOffset
         val footX = bounds.centerX()
         val footY = bounds.bottom
         val s = bounds.width() / 205f
+        val resolvedPose = CatPoseAnchorRegistry.resolveVisualPose(state, facingLeft, visualPose)
 
         var scaleX = 1f
         var scaleY = 1f
@@ -109,16 +111,29 @@ object CatAnimationEngine {
             scaleY += 0.02f * (1f - joy)
         }
 
-        // Natural periodic blink (~0.14s every 3.6s)
+        // Natural periodic blink (~0.14s every 3.6s) only on open-eyed poses
         val blinkCycle = (t % 3.6f)
-        val blinking = state != CatState.SLEEPING && state != CatState.PLAYING && blinkCycle > 3.44f
+        val openEyedPose = resolvedPose == CatVisualPose.SIT ||
+            resolvedPose == CatVisualPose.WALK_LEFT ||
+            resolvedPose == CatVisualPose.WALK_RIGHT
+        val blinking = openEyedPose && blinkCycle > 3.44f
 
         canvas.save()
         canvas.translate(0f, offsetY)
         canvas.rotate(tiltDeg, footX, footY)
         canvas.scale(scaleX, scaleY, footX, footY)
 
-        CatFashionRenderer.drawBackOutfit(canvas, bounds, state, facingLeft, backOutfit)
+        CatFashionRenderer.drawBackOutfit(
+            canvas = canvas,
+            catBounds = bounds,
+            state = state,
+            facingLeft = facingLeft,
+            backOutfit = backOutfit,
+            visualPose = resolvedPose,
+            timeSec = t,
+            walkPhase = walkPhase,
+            happy = happy
+        )
 
         spritePaint.colorFilter = CatBreedRenderer.resolveColorFilter(breed, furColor, isDedicatedBreedSprite)
         canvas.drawBitmap(bmp, null, bounds, spritePaint)
@@ -131,7 +146,8 @@ object CatAnimationEngine {
             state = state,
             facingLeft = facingLeft,
             blinking = blinking,
-            happyBlush = happy || state == CatState.RELAXING
+            happyBlush = happy || resolvedPose == CatVisualPose.RELAX || resolvedPose == CatVisualPose.PET,
+            visualPose = resolvedPose
         )
 
         CatFashionRenderer.drawFrontOutfits(
@@ -141,7 +157,12 @@ object CatAnimationEngine {
             facingLeft = facingLeft,
             neckOutfit = neckOutfit,
             glassesOutfit = glassesOutfit,
-            hatOutfit = hatOutfit
+            hatOutfit = hatOutfit,
+            backOutfit = backOutfit,
+            visualPose = resolvedPose,
+            timeSec = t,
+            walkPhase = walkPhase,
+            happy = happy
         )
 
         canvas.restore()

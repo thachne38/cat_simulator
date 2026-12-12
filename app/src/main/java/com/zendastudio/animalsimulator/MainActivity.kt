@@ -28,6 +28,14 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.zendastudio.animalsimulator.domain.DailyRetentionGateway
+import com.zendastudio.animalsimulator.domain.FoodShopGateway
+import com.zendastudio.animalsimulator.domain.SettingsGateway
+import com.zendastudio.animalsimulator.domain.StoryJournalGateway
+import com.zendastudio.animalsimulator.presentation.DailyRetentionViewModel
+import com.zendastudio.animalsimulator.presentation.FoodShopViewModel
+import com.zendastudio.animalsimulator.presentation.SettingsViewModel
+import com.zendastudio.animalsimulator.presentation.StoryJournalViewModel
 import java.util.Calendar
 import kotlin.math.roundToInt
 
@@ -820,101 +828,109 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         btnDailyRewards.text = if (hasGift) "🎁 Ngày •!" else "🎁 Ngày"
     }
 
-    private fun openDailyRetentionDialog(feedback: String? = null) {
-        val today = DailyRetentionState.todayDayKey()
-        dailyRetention.syncToDay(today)
-        val handle = MintUi.createDialog(
-            context = this,
-            title = "🎁 Điểm Danh & Nhiệm Vụ Ngày",
-            subtitleBadge = "Chuỗi ${dailyRetention.checkInStreak}/7 ngày",
-            maxWidthDp = 500f
-        )
-        if (feedback != null) {
-            handle.body.addView(MintUi.infoBox(this, feedback).apply {
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(MintUi.TEXT_PRIMARY)
-            })
-        }
-
-        // 1. 7-Day Cozy Check-in Section
-        handle.body.addView(MintUi.sectionLabel(this, "📅 Điểm Danh 7 Ngày Ấm Áp"))
-        val canCheckIn = dailyRetention.canCheckInToday(today)
-        val nextDay = dailyRetention.nextCheckInDayNumber()
-        val nextReward = DailyRetentionState.CHECK_IN_REWARDS[nextDay - 1]
-        MintUi.addActionRowCard(
-            context = this,
-            parent = handle.body,
-            iconText = nextReward.icon,
-            titleText = "Quà Ngày $nextDay: ${nextReward.label}",
-            subtitleText = if (canCheckIn) "Bấm để nhận quà điểm danh hôm nay!" else "Bạn đã điểm danh hôm nay rồi. Hẹn gặp lại ngày mai nhé!",
-            trailingBadge = if (canCheckIn) "🎁 Nhận ngay" else "✅ Đã nhận",
-            highlighted = canCheckIn
-        ) {
-            val claimed = dailyRetention.claimDailyCheckIn(today)
-            if (claimed != null) {
-                if (claimed.gold > 0) addGold(claimed.gold)
-                if (claimed.xp > 0) farmState.addXp(claimed.xp)
-                claimed.bonusMeal?.let { m ->
-                    farmState.meals[m] = (farmState.meals[m] ?: 0) + claimed.bonusMealQty
-                }
-                claimed.bonusCrop?.let { c ->
-                    farmState.produce[c] = (farmState.produce[c] ?: 0) + claimed.bonusCropQty
-                }
-                SoundManager.playCoin()
-                dailyRetention.save(this)
-                savePlayerStateToDatabase()
-                updateQuestHudUi()
-                updateDailyBadgeUi()
-                handle.dismiss()
-                openDailyRetentionDialog("🎉 Đã nhận quà Điểm danh Ngày ${claimed.dayNumber}: ${claimed.label}!")
-            }
-        }
-
-        // Compact 7-day strip summary
-        val stripText = DailyRetentionState.CHECK_IN_REWARDS.joinToString("  •  ") { r ->
-            val mark = if (r.dayNumber <= dailyRetention.checkInStreak) "✅" else "N${r.dayNumber}"
-            "$mark ${r.icon}"
-        }
-        handle.body.addView(MintUi.infoBox(this, stripText, 11.5f).apply {
-            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 6f) }
-        })
-
-        // 2. 3 Auto-Resetting Daily Tasks
-        handle.body.addView(MintUi.sectionLabel(this, "✨ 3 Nhiệm Vụ Nhẹ Nhàng Hôm Nay"))
-        DailyTaskKind.entries.forEach { task ->
-            val prog = dailyRetention.progressOf(task, today)
-            val claimed = task in dailyRetention.claimedTasks
-            val ready = dailyRetention.canClaimTask(task, today)
-            MintUi.addActionRowCard(
-                context = this,
-                parent = handle.body,
-                iconText = task.icon,
-                titleText = task.title,
-                subtitleText = "Thưởng: +${task.rewardGold} 🪙  •  +${task.rewardXp} XP",
-                trailingBadge = when {
-                    claimed -> "✅ Xong"
-                    ready -> "🎁 Nhận"
-                    else -> "$prog/${task.target}"
-                },
-                highlighted = ready
-            ) {
-                if (dailyRetention.claimTask(task, today)) {
-                    addGold(task.rewardGold)
-                    farmState.addXp(task.rewardXp)
-                    SoundManager.playCoin()
-                    dailyRetention.save(this)
+    private fun openDailyRetentionDialog() {
+        val viewModel = DailyRetentionViewModel(
+            gateway = object : DailyRetentionGateway {
+                override val retentionState: DailyRetentionState get() = dailyRetention
+                override val farmState: FarmState get() = this@MainActivity.farmState
+                override fun todayDayKey(): Int = DailyRetentionState.todayDayKey()
+                override fun grantGold(amount: Int) = addGold(amount)
+                override fun onCheckInClaimedSound() = SoundManager.playCoin()
+                override fun persistAndRefresh() {
+                    dailyRetention.save(this@MainActivity)
                     savePlayerStateToDatabase()
                     updateQuestHudUi()
                     updateDailyBadgeUi()
-                    handle.dismiss()
-                    openDailyRetentionDialog("🎉 Hoàn thành nhiệm vụ: +${task.rewardGold} 🪙 & +${task.rewardXp} XP!")
+                }
+            }
+        )
+
+        val handle = MintUi.createDialog(
+            context = this,
+            title = "🎁 Điểm Danh & Nhiệm Vụ Ngày",
+            subtitleBadge = "Chuỗi ${viewModel.uiState.value.checkInStreak}/7 ngày",
+            maxWidthDp = 500f
+        )
+
+        val unsubscribe = viewModel.uiState.observe { state ->
+            handle.setBadge("Chuỗi ${state.checkInStreak}/7 ngày")
+            handle.renderInPlace(preserveScroll = true) { body, _ ->
+                if (!state.feedback.isNullOrBlank()) {
+                    body.addView(MintUi.infoBox(this, state.feedback).apply {
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(MintUi.TEXT_PRIMARY)
+                    })
+                }
+
+                // 1. 7-Day Cozy Check-in Section
+                body.addView(MintUi.sectionLabel(this, "📅 Điểm Danh 7 Ngày Ấm Áp"))
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = state.nextReward.icon,
+                    titleText = "Quà Ngày ${state.nextCheckInDay}: ${state.nextReward.label}",
+                    subtitleText = if (state.canCheckInToday) "Bấm để nhận quà điểm danh hôm nay!" else "Bạn đã điểm danh hôm nay rồi. Hẹn gặp lại ngày mai nhé!",
+                    trailingBadge = if (state.canCheckInToday) "🎁 Nhận ngay" else "✅ Đã nhận",
+                    highlighted = state.canCheckInToday
+                ) {
+                    viewModel.onClaimCheckIn()
+                }
+
+                // Compact 7-day strip summary
+                val stripText = DailyRetentionState.CHECK_IN_REWARDS.joinToString("  •  ") { r ->
+                    val mark = if (r.dayNumber <= state.checkInStreak) "✅" else "N${r.dayNumber}"
+                    "$mark ${r.icon}"
+                }
+                body.addView(MintUi.infoBox(this, stripText, 11.5f).apply {
+                    layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 6f) }
+                })
+
+                // 2. 3 Auto-Resetting Daily Tasks
+                body.addView(MintUi.sectionLabel(this, "✨ 3 Nhiệm Vụ Nhẹ Nhàng Hôm Nay"))
+                state.tasks.forEach { taskUi ->
+                    val task = taskUi.kind
+                    MintUi.addActionRowCard(
+                        context = this,
+                        parent = body,
+                        iconText = task.icon,
+                        titleText = task.title,
+                        subtitleText = "Thưởng: +${task.rewardGold} 🪙  •  +${task.rewardXp} XP",
+                        trailingBadge = when {
+                            taskUi.claimed -> "✅ Xong"
+                            taskUi.ready -> "🎁 Nhận"
+                            else -> "${taskUi.progress}/${task.target}"
+                        },
+                        highlighted = taskUi.ready
+                    ) {
+                        viewModel.onClaimTask(task)
+                    }
                 }
             }
         }
+        handle.addOnDismissListener(unsubscribe)
         handle.show()
     }
 
     private fun openSettingsDialog() {
+        val viewModel = SettingsViewModel(
+            gateway = object : SettingsGateway {
+                override fun isMusicEnabled(): Boolean = SoundManager.musicEnabled
+                override fun setMusicEnabled(enabled: Boolean) = SoundManager.setMusicEnabled(enabled)
+                override fun isSfxEnabled(): Boolean = SoundManager.sfxEnabled
+                override fun setSfxEnabled(enabled: Boolean) = SoundManager.setSfxEnabled(enabled)
+                override fun currentWeather(): CozyWeather = AtmosphereEngine.weatherPreference
+                override fun setWeather(weather: CozyWeather) {
+                    AtmosphereEngine.weatherPreference = weather
+                    getSharedPreferences("cat_home_audio", MODE_PRIVATE).edit().putString("weather_pref", weather.id).apply()
+                }
+                override fun currentTimeLabel(): String = AtmosphereEngine.currentTimeAtmosphere().label
+                override fun currentPlayerStyle(): PlayerStyle = playerStyle
+                override fun isFemaleAvatar(): Boolean = getSharedPreferences("avatar", MODE_PRIVATE).getBoolean("female", false)
+                override fun setFemaleAvatar(female: Boolean) = applyAvatarChoice(female)
+                override fun playClickSound() = SoundManager.playPop()
+            }
+        )
+
         val handle = MintUi.createDialog(
             context = this,
             title = "⚙️ Cài Đặt & Tiện Ích",
@@ -922,104 +938,101 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             maxWidthDp = 460f
         )
 
-        handle.body.addView(MintUi.sectionLabel(this, "🎵 Âm Thanh & Nhạc Nền"))
-        MintUi.addActionRowCard(
-            context = this,
-            parent = handle.body,
-            iconText = if (SoundManager.musicEnabled) "🎵" else "🔇",
-            titleText = "Nhạc nền chill (Acoustic / Kalimba)",
-            subtitleText = "Nhạc nền êm dịu khi chăm sóc đàn mèo",
-            trailingBadge = if (SoundManager.musicEnabled) "Đang Bật" else "Đang Tắt",
-            highlighted = SoundManager.musicEnabled
-        ) {
-            SoundManager.setMusicEnabled(!SoundManager.musicEnabled)
-            SoundManager.playPop()
-            handle.dismiss()
-            openSettingsDialog()
-        }
-        MintUi.addActionRowCard(
-            context = this,
-            parent = handle.body,
-            iconText = if (SoundManager.sfxEnabled) "🔊" else "🔈",
-            titleText = "Hiệu ứng âm thanh (Meo, rừ rừ, nước, xu)",
-            subtitleText = "Âm thanh phản hồi khi tương tác trong game",
-            trailingBadge = if (SoundManager.sfxEnabled) "Đang Bật" else "Đang Tắt",
-            highlighted = SoundManager.sfxEnabled
-        ) {
-            SoundManager.setSfxEnabled(!SoundManager.sfxEnabled)
-            SoundManager.playPop()
-            handle.dismiss()
-            openSettingsDialog()
-        }
+        val unsubscribe = viewModel.uiState.observe { state ->
+            handle.renderInPlace(preserveScroll = true) { body, _ ->
+                if (!state.feedback.isNullOrBlank()) {
+                    body.addView(MintUi.infoBox(this, state.feedback, 12f).apply {
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(MintUi.TEXT_PRIMARY)
+                    })
+                }
 
-        handle.body.addView(MintUi.sectionLabel(this, "🌤️ Thời Tiết Ngoài Trời (Vườn & Công Viên)"))
-        val weatherRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        CozyWeather.entries.forEach { w ->
-            val selected = AtmosphereEngine.weatherPreference == w
-            val btn = MintUi.pillButton(
-                context = this,
-                label = w.icon,
-                fillColor = if (selected) MintUi.MINT_PRIMARY else Color.WHITE,
-                textColor = if (selected) Color.WHITE else MintUi.TEXT_PRIMARY,
-                radiusDp = 12f,
-                textSizeSp = 15f
-            ) {
-                AtmosphereEngine.weatherPreference = w
-                getSharedPreferences("cat_home_audio", MODE_PRIVATE).edit().putString("weather_pref", w.id).apply()
-                SoundManager.playPop()
-                Toast.makeText(this, "Thời tiết: ${w.icon} ${w.title}", Toast.LENGTH_SHORT).show()
-                handle.dismiss()
-                openSettingsDialog()
+                body.addView(MintUi.sectionLabel(this, "🎵 Âm Thanh & Nhạc Nền"))
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = if (state.musicEnabled) "🎵" else "🔇",
+                    titleText = "Nhạc nền chill (Acoustic / Kalimba)",
+                    subtitleText = "Nhạc nền êm dịu khi chăm sóc đàn mèo",
+                    trailingBadge = if (state.musicEnabled) "Đang Bật" else "Đang Tắt",
+                    highlighted = state.musicEnabled
+                ) {
+                    viewModel.onToggleMusic()
+                }
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = if (state.sfxEnabled) "🔊" else "🔈",
+                    titleText = "Hiệu ứng âm thanh (Meo, rừ rừ, nước, xu)",
+                    subtitleText = "Âm thanh phản hồi khi tương tác trong game",
+                    trailingBadge = if (state.sfxEnabled) "Đang Bật" else "Đang Tắt",
+                    highlighted = state.sfxEnabled
+                ) {
+                    viewModel.onToggleSfx()
+                }
+
+                body.addView(MintUi.sectionLabel(this, "🌤️ Thời Tiết Ngoài Trời (Vườn & Công Viên)"))
+                val weatherRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                }
+                CozyWeather.entries.forEach { w ->
+                    val selected = state.selectedWeather == w
+                    val btn = MintUi.pillButton(
+                        context = this,
+                        label = w.icon,
+                        fillColor = if (selected) MintUi.MINT_PRIMARY else Color.WHITE,
+                        textColor = if (selected) Color.WHITE else MintUi.TEXT_PRIMARY,
+                        radiusDp = 12f,
+                        textSizeSp = 15f
+                    ) {
+                        viewModel.onSelectWeather(w)
+                    }
+                    weatherRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
+                        setMargins(MintUi.dp(this@MainActivity, 2f), 0, MintUi.dp(this@MainActivity, 2f), 0)
+                    })
+                }
+                body.addView(weatherRow)
+                body.addView(
+                    MintUi.infoBox(this, "Đang chọn: ${state.selectedWeather.icon} ${state.selectedWeather.title}  •  Khung giờ hiện tại: ${state.timeAtmosphereLabel}", 12f)
+                        .apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 6f) } }
+                )
+
+                body.addView(MintUi.sectionLabel(this, "👔 Thời Trang & Nhân Vật"))
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = state.playerStyle.icon,
+                    titleText = "Đổi trang phục cá nhân (${state.playerStyle.title})",
+                    subtitleText = "8 bộ thời trang phong cách: Hoodie, Paris, Haori, Biển, Vest, Áo len, Hoàng gia",
+                    trailingBadge = "👔 Thay đồ",
+                    highlighted = true
+                ) {
+                    SoundManager.playPop()
+                    handle.dismiss()
+                    openVisualWardrobeModal(2)
+                }
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = if (state.isFemaleAvatar) "👧" else "👦",
+                    titleText = "Giới tính nhân vật: ${if (state.isFemaleAvatar) "Nữ" else "Nam"}",
+                    subtitleText = "Chạm để chuyển nhanh (giữ nguyên trang phục đã mặc)",
+                    trailingBadge = "🔄 Đổi",
+                    highlighted = false
+                ) {
+                    viewModel.onSwitchGender()
+                }
+                body.addView(
+                    MintUi.infoBox(
+                        this,
+                        "💡 Mẹo chơi nhanh:\n• Dùng Joystick góc dưới trái để di chuyển ở Nhà, Nông Trại & Công Viên.\n• Bấm 🪶 để vẫy cần lông vũ chơi đuổi bắt với mèo.\n• Bấm 📷 để chụp ảnh Polaroid lưu vào Album Kỷ Niệm (📖).\n• Trồng 🌻🌷🌹 ở Nông Trại để cắm bình hoa trang trí nhà hoặc tặng Cô Bán Sữa ở Công Viên!",
+                        11.8f
+                    ).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 6f) } }
+                )
             }
-            weatherRow.addView(btn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                setMargins(MintUi.dp(this@MainActivity, 2f), 0, MintUi.dp(this@MainActivity, 2f), 0)
-            })
         }
-        handle.body.addView(weatherRow)
-        handle.body.addView(
-            MintUi.infoBox(this, "Đang chọn: ${AtmosphereEngine.weatherPreference.icon} ${AtmosphereEngine.weatherPreference.title}  •  Khung giờ hiện tại: ${AtmosphereEngine.currentTimeAtmosphere().label}", 12f)
-                .apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 6f) } }
-        )
-
-        handle.body.addView(MintUi.sectionLabel(this, "👔 Thời Trang & Nhân Vật"))
-        MintUi.addActionRowCard(
-            context = this,
-            parent = handle.body,
-            iconText = playerStyle.icon,
-            titleText = "Đổi trang phục cá nhân (${playerStyle.title})",
-            subtitleText = "8 bộ thời trang phong cách: Hoodie, Paris, Haori, Biển, Vest, Áo len, Hoàng gia",
-            trailingBadge = "👔 Thay đồ",
-            highlighted = true
-        ) {
-            SoundManager.playPop()
-            handle.dismiss()
-            openVisualWardrobeModal(2)
-        }
-        val isFem = getSharedPreferences("avatar", MODE_PRIVATE).getBoolean("female", false)
-        MintUi.addActionRowCard(
-            context = this,
-            parent = handle.body,
-            iconText = if (isFem) "👧" else "👦",
-            titleText = "Giới tính nhân vật: ${if (isFem) "Nữ" else "Nam"}",
-            subtitleText = "Chạm để chuyển nhanh (giữ nguyên trang phục đã mặc)",
-            trailingBadge = "🔄 Đổi",
-            highlighted = false
-        ) {
-            applyAvatarChoice(!isFem)
-            SoundManager.playPop()
-            handle.dismiss()
-            openSettingsDialog()
-        }
-        handle.body.addView(
-            MintUi.infoBox(
-                this,
-                "💡 Mẹo chơi nhanh:\n• Dùng Joystick góc dưới trái để di chuyển ở Nhà, Nông Trại & Công Viên.\n• Bấm 🪶 để vẫy cần lông vũ chơi đuổi bắt với mèo.\n• Bấm 📷 để chụp ảnh Polaroid lưu vào Album Kỷ Niệm (📖).\n• Trồng 🌻🌷🌹 ở Nông Trại để cắm bình hoa trang trí nhà hoặc tặng Cô Bán Sữa ở Công Viên!",
-                11.8f
-            ).apply { layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 6f) } }
-        )
+        handle.addOnDismissListener(unsubscribe)
         handle.show()
     }
 
@@ -1254,35 +1267,126 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             context = this,
             title = "🛒 Trung Tâm Mua Sắm",
             subtitleBadge = "🪙 $goldCount",
-            maxWidthDp = 450f
+            maxWidthDp = 480f
         )
-        handle.body.addView(
-            MintUi.infoBox(this, "Chọn danh mục bạn muốn mua sắm cho tổ ấm và đàn mèo cưng:")
-        )
-        MintUi.addActionRowCard(
-            context = this,
-            parent = handle.body,
-            iconText = "🛋️",
-            titleText = "Nội thất, Khay cát & Đồ chơi mèo",
-            subtitleText = "Mua khay cát vệ sinh, trụ cào móng, sofa, bàn ghế, cây xanh",
-            trailingBadge = "Mở ❯",
-            highlighted = true
-        ) {
-            handle.dismiss()
-            openVisualShopModal(ShopCategory.CAT_TOYS)
+        var foodShopUnsubscribe: (() -> Unit)? = null
+
+        lateinit var renderMenu: () -> Unit
+        fun renderFoodShopInPlace() {
+            foodShopUnsubscribe?.invoke()
+            handle.setTitle("🍼 Tiệm Thức Ăn & Sữa Mèo Con")
+            foodShopUnsubscribe = bindFoodShopToHandle(handle, onBackToMenu = {
+                foodShopUnsubscribe?.invoke()
+                foodShopUnsubscribe = null
+                renderMenu()
+            })
         }
-        MintUi.addActionRowCard(
-            context = this,
-            parent = handle.body,
-            iconText = "🍼",
-            titleText = "Tiệm Sữa Ấm & Thức Ăn Mèo",
-            subtitleText = "Mua Sữa ấm cho mèo con hoặc đồ ăn chế biến sẵn",
-            trailingBadge = "Mua ❯"
-        ) {
-            handle.dismiss()
-            buyFood()
+
+        renderMenu = {
+            handle.setTitle("🛒 Trung Tâm Mua Sắm")
+            handle.setBadge("🪙 $goldCount")
+            handle.renderInPlace(preserveScroll = false) { body, _ ->
+                body.addView(
+                    MintUi.infoBox(this, "Chọn danh mục bạn muốn mua sắm cho tổ ấm và đàn mèo cưng:")
+                )
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = "🛋️",
+                    titleText = "Nội thất, Khay cát & Đồ chơi mèo",
+                    subtitleText = "Mua khay cát vệ sinh, trụ cào móng, sofa, bàn ghế, cây xanh",
+                    trailingBadge = "Mở ❯",
+                    highlighted = true
+                ) {
+                    handle.dismiss()
+                    openVisualShopModal(ShopCategory.CAT_TOYS)
+                }
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = "🍼",
+                    titleText = "Tiệm Sữa Ấm & Thức Ăn Mèo",
+                    subtitleText = "Mua Sữa ấm cho mèo con hoặc đồ ăn chế biến sẵn",
+                    trailingBadge = "Mua ❯"
+                ) {
+                    SoundManager.playPop()
+                    renderFoodShopInPlace()
+                }
+            }
         }
+
+        handle.addOnDismissListener {
+            foodShopUnsubscribe?.invoke()
+            foodShopUnsubscribe = null
+        }
+        renderMenu()
         handle.show()
+    }
+
+    private fun bindFoodShopToHandle(
+        handle: MintUi.MintDialogHandle,
+        onBackToMenu: (() -> Unit)? = null
+    ): () -> Unit {
+        val viewModel = FoodShopViewModel(
+            gateway = object : FoodShopGateway {
+                override val farmState: FarmState get() = this@MainActivity.farmState
+                override fun currentGold(): Int = goldCount
+                override fun spendGold(amount: Int): Boolean {
+                    if (goldCount < amount) return false
+                    goldCount -= amount
+                    return true
+                }
+                override fun onPurchasedSound() = SoundManager.playCoin()
+                override fun persistAndRefresh() {
+                    updateGoldUi()
+                    savePlayerStateToDatabase()
+                }
+            }
+        )
+        var firstRender = true
+        return viewModel.uiState.observe { state ->
+            val keepScroll = !firstRender
+            firstRender = false
+            handle.setBadge("🪙 ${state.gold}")
+            handle.renderInPlace(preserveScroll = keepScroll) { body, footer ->
+                body.addView(
+                    MintUi.infoBox(this, "Chạm vào món ăn để mua thêm vào kho (hoặc tự nấu miễn phí tại Nhà Bếp Nông trại 🌾):")
+                )
+                if (!state.feedback.isNullOrBlank()) {
+                    body.addView(
+                        MintUi.infoBox(this, state.feedback, 12.2f).apply {
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(MintUi.TEXT_PRIMARY)
+                            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 6f) }
+                        }
+                    )
+                }
+                state.meals.forEach { row ->
+                    val meal = row.meal
+                    val kittenTag = if (CatGrowth.isKittenSoftMeal(meal)) "  •  🍼 Mềm cho mèo con" else ""
+                    MintUi.addActionRowCard(
+                        context = this,
+                        parent = body,
+                        iconText = meal.icon,
+                        titleText = "${meal.title}  (Kho: ${row.stock})",
+                        subtitleText = "Giảm ${meal.nutrition} đói  •  +${meal.happiness} vui vẻ$kittenTag",
+                        trailingBadge = "🪙 ${meal.price}",
+                        highlighted = row.canAfford
+                    ) {
+                        viewModel.onBuyMeal(meal)
+                    }
+                }
+                if (onBackToMenu != null) {
+                    footer.visibility = View.VISIBLE
+                    footer.addView(
+                        MintUi.pillButton(this, "❮ Quay lại", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
+                            SoundManager.playPop()
+                            onBackToMenu()
+                        }
+                    )
+                }
+            }
+        }
     }
 
     private fun buyFood() {
@@ -1292,36 +1396,8 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             subtitleBadge = "🪙 $goldCount",
             maxWidthDp = 480f
         )
-        handle.body.addView(
-            MintUi.infoBox(this, "Chạm vào món ăn để mua thêm vào kho (hoặc tự nấu miễn phí tại Nhà Bếp Nông trại 🌾):")
-        )
-        val meals = FarmMeal.entries.filter { it.minLevel <= farmState.level }
-        meals.forEach { meal ->
-            val stock = farmState.meals[meal] ?: 0
-            val canAfford = goldCount >= meal.price
-            val kittenTag = if (CatGrowth.isKittenSoftMeal(meal)) "  •  🍼 Mềm cho mèo con" else ""
-            MintUi.addActionRowCard(
-                context = this,
-                parent = handle.body,
-                iconText = meal.icon,
-                titleText = "${meal.title}  (Kho: $stock)",
-                subtitleText = "Giảm ${meal.nutrition} đói  •  +${meal.happiness} vui vẻ$kittenTag",
-                trailingBadge = "🪙 ${meal.price}",
-                highlighted = canAfford
-            ) {
-                if (goldCount >= meal.price) {
-                    goldCount -= meal.price
-                    farmState.meals[meal] = (farmState.meals[meal] ?: 0) + 1
-                    updateGoldUi()
-                    savePlayerStateToDatabase()
-                    Toast.makeText(this, "✅ Đã mua 1 ${meal.title} vào kho!", Toast.LENGTH_SHORT).show()
-                    handle.dismiss()
-                    buyFood()
-                } else {
-                    Toast.makeText(this, "Chưa đủ vàng! Hãy giao đơn hàng ở Nông trại nhé.", Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
+        val unsubscribe = bindFoodShopToHandle(handle)
+        handle.addOnDismissListener(unsubscribe)
         handle.show()
     }
 
@@ -1390,103 +1466,117 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     private fun openStoryAndVillageHub() {
-        val placed = gameView.allPlacedItems
-        val chapter = StoryProgression.currentChapter(farmState)
-        val canClaimChapter = StoryProgression.canClaimCurrentChapter(farmState, placed)
-        val canClaimPrestige = StoryProgression.canClaimPrestigeChest(farmState)
+        val viewModel = StoryJournalViewModel(
+            gateway = object : StoryJournalGateway {
+                override val farmState: FarmState get() = this@MainActivity.farmState
+                override fun placedItems(): List<PlacedItem> = gameView.allPlacedItems
+                override fun applyChapterReward(claim: ChapterRewardClaim) {
+                    SoundManager.playCoin()
+                    applyChapterRewardClaim(claim)
+                }
+            }
+        )
 
+        val init = viewModel.uiState.value
         val handle = MintUi.createDialog(
             context = this,
             title = "📖 Nhật Ký Tổ Ấm & Nông Trại",
-            subtitleBadge = "⭐ Lv.${farmState.level} (${farmState.xp}/${farmState.xpForNextLevel()} XP)",
+            subtitleBadge = "⭐ Lv.${init.level} (${init.xp}/${init.xpForNextLevel} XP)",
             maxWidthDp = 520f
         )
 
-        if (chapter != null) {
-            handle.body.addView(MintUi.sectionLabel(this, "${chapter.icon} ${chapter.title}"))
-            handle.body.addView(MintUi.infoBox(this, "${chapter.narrator}: “${chapter.storyText}”"))
-            chapter.evaluateGoals(farmState, placed).forEach { goal ->
-                MintUi.addActionRowCard(
-                    context = this,
-                    parent = handle.body,
-                    iconText = goal.icon,
-                    titleText = goal.description,
-                    subtitleText = if (goal.completed) "Đã hoàn thành mục tiêu!" else "Đang thực hiện...",
-                    trailingBadge = if (goal.completed) "✅ ${goal.current}/${goal.target}" else "${goal.current}/${goal.target}",
-                    highlighted = goal.completed
+        val unsubscribe = viewModel.uiState.observe { state ->
+            handle.setBadge("⭐ Lv.${state.level} (${state.xp}/${state.xpForNextLevel} XP)")
+            handle.renderInPlace(preserveScroll = true) { body, footer ->
+                if (!state.feedback.isNullOrBlank()) {
+                    body.addView(
+                        MintUi.infoBox(this, state.feedback).apply {
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(MintUi.TEXT_PRIMARY)
+                        }
+                    )
+                }
+
+                val chapter = state.chapter
+                if (chapter != null) {
+                    body.addView(MintUi.sectionLabel(this, "${chapter.icon} ${chapter.title}"))
+                    body.addView(MintUi.infoBox(this, "${chapter.narrator}: “${chapter.storyText}”"))
+                    state.goals.forEach { goal ->
+                        MintUi.addActionRowCard(
+                            context = this,
+                            parent = body,
+                            iconText = goal.icon,
+                            titleText = goal.description,
+                            subtitleText = if (goal.completed) "Đã hoàn thành mục tiêu!" else "Đang thực hiện...",
+                            trailingBadge = if (goal.completed) "✅ ${goal.current}/${goal.target}" else "${goal.current}/${goal.target}",
+                            highlighted = goal.completed
+                        )
+                    }
+                    body.addView(
+                        MintUi.infoBox(this, "🎁 Phần thưởng chương: ${chapter.rewardLabel}").apply {
+                            setTypeface(null, Typeface.BOLD)
+                            setTextColor(MintUi.TEXT_GOLD)
+                            background = MintUi.cardDrawable(this@MainActivity, MintUi.HONEY_BG, Color.WHITE, 16f, 1.8f)
+                            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                                topMargin = MintUi.dp(this@MainActivity, 8f)
+                            }
+                        }
+                    )
+                } else {
+                    body.addView(MintUi.sectionLabel(this, "👑 Danh Hiệu: Chủ Tổ Ấm Huyền Thoại"))
+                    body.addView(
+                        MintUi.infoBox(
+                            this,
+                            "Bạn đã hoàn thành trọn vẹn các Chương Cốt Truyện! Hãy tiếp tục chăm sóc đàn mèo và giao Đơn hàng để mở Rương Mùa Vụ định kỳ."
+                        )
+                    )
+                    MintUi.addActionRowCard(
+                        context = this,
+                        parent = body,
+                        iconText = "🎁",
+                        titleText = "Rương Mùa Vụ Huyền Thoại",
+                        subtitleText = "Thưởng định kỳ theo mốc đơn hàng tăng dần (+180 🪙 +100 XP)",
+                        trailingBadge = "${state.ordersCompleted}/${state.nextPrestigeTarget} đơn",
+                        highlighted = state.canClaimPrestige
+                    )
+                }
+
+                footer.visibility = View.VISIBLE
+                footer.addView(
+                    MintUi.pillButton(this, "🐾 Đàn Mèo (${gameView.cats.size})", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
+                        handle.dismiss()
+                        openCatHouseholdJournal(0)
+                    }
                 )
-            }
-            handle.body.addView(
-                MintUi.infoBox(this, "🎁 Phần thưởng chương: ${chapter.rewardLabel}").apply {
-                    setTypeface(null, Typeface.BOLD)
-                    setTextColor(MintUi.TEXT_GOLD)
-                    background = MintUi.cardDrawable(this@MainActivity, MintUi.HONEY_BG, Color.WHITE, 16f, 1.8f)
-                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-                        topMargin = MintUi.dp(this@MainActivity, 8f)
+                footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1))
+                when {
+                    state.canClaimChapter -> {
+                        footer.addView(
+                            MintUi.pillButton(this, "🎉 Nhận Thưởng!", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13.5f) {
+                                viewModel.onClaimChapter()
+                            }
+                        )
+                    }
+                    state.canClaimPrestige -> {
+                        footer.addView(
+                            MintUi.pillButton(this, "🎁 Mở Rương!", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13.5f) {
+                                viewModel.onClaimPrestigeChest()
+                            }
+                        )
+                    }
+                    else -> {
+                        footer.addView(
+                            MintUi.pillButton(this, "🌳 Đi Công Viên", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13f) {
+                                handle.dismiss()
+                                openPark(gameView.activeCatId)
+                            }
+                        )
                     }
                 }
-            )
-        } else {
-            val nextTarget = StoryProgression.nextPrestigeTarget(farmState)
-            handle.body.addView(MintUi.sectionLabel(this, "👑 Danh Hiệu: Chủ Tổ Ấm Huyền Thoại"))
-            handle.body.addView(
-                MintUi.infoBox(
-                    this,
-                    "Bạn đã hoàn thành trọn vẹn các Chương Cốt Truyện! Hãy tiếp tục chăm sóc đàn mèo và giao Đơn hàng để mở Rương Mùa Vụ định kỳ."
-                )
-            )
-            MintUi.addActionRowCard(
-                context = this,
-                parent = handle.body,
-                iconText = "🎁",
-                titleText = "Rương Mùa Vụ Huyền Thoại",
-                subtitleText = "Thưởng định kỳ theo mốc đơn hàng tăng dần (+180 🪙 +100 XP)",
-                trailingBadge = "${farmState.ordersCompleted}/$nextTarget đơn",
-                highlighted = canClaimPrestige
-            )
+            }
         }
 
-        handle.footer.visibility = View.VISIBLE
-        handle.footer.addView(
-            MintUi.pillButton(this, "🐾 Đàn Mèo (${gameView.cats.size})", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
-                handle.dismiss()
-                openCatHouseholdJournal(0)
-            }
-        )
-        handle.footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1))
-        if (canClaimChapter) {
-            handle.footer.addView(
-                MintUi.pillButton(this, "🎉 Nhận Thưởng!", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13.5f) {
-                    val claimed = StoryProgression.claimCurrentChapter(farmState, placed)
-                    handle.dismiss()
-                    if (claimed != null) {
-                        applyChapterRewardClaim(claimed)
-                        Toast.makeText(this, "🎊 Hoàn thành ${claimed.chapterTitle}! ${claimed.summaryText}", Toast.LENGTH_LONG).show()
-                        openStoryAndVillageHub()
-                    }
-                }
-            )
-        } else if (canClaimPrestige) {
-            handle.footer.addView(
-                MintUi.pillButton(this, "🎁 Mở Rương!", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13.5f) {
-                    val claimed = StoryProgression.claimPrestigeChest(farmState)
-                    handle.dismiss()
-                    if (claimed != null) {
-                        applyChapterRewardClaim(claimed)
-                        Toast.makeText(this, "🎉 Đã nhận Rương Mùa Vụ (+350 🪙)!", Toast.LENGTH_SHORT).show()
-                        openStoryAndVillageHub()
-                    }
-                }
-            )
-        } else {
-            handle.footer.addView(
-                MintUi.pillButton(this, "🌳 Đi Công Viên", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13f) {
-                    handle.dismiss()
-                    openPark(gameView.activeCatId)
-                }
-            )
-        }
-
+        handle.addOnDismissListener(unsubscribe)
         handle.show()
     }
 
@@ -1824,6 +1914,8 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             preview.furColor = null
             preview.breed = null
             preview.playerStyle = null
+            preview.previewCatBreed = gameView.activeCat.breed
+            preview.previewCatFur = gameView.activeCat.furColor
             preview.outfit = outfit
 
             val isUnlocked = unlockedCosmetics.contains(outfit.id)
@@ -1956,8 +2048,19 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         val days = cat.ageDays()
         val weight = CatGrowth.formatWeight(days, cat.personality == CatPersonality.FOODIE)
 
-        ivCatInfoAvatar.setImageBitmap(CatBreedSprites.getPortraitBitmap(assets, cat.breed))
-        ivCatInfoAvatar.colorFilter = CatBreedRenderer.resolveColorFilter(cat.breed, cat.furColor, isDedicatedBreedSprite = true)
+        val catBaseBmp = CatBreedSprites.getPortraitBitmap(assets, cat.breed)
+        ivCatInfoAvatar.setImageBitmap(
+            CatFashionRenderer.renderEquippedPortrait(
+                baseBmp = catBaseBmp,
+                breed = cat.breed,
+                furColor = cat.furColor,
+                backOutfit = cat.equippedBack,
+                neckOutfit = cat.equippedNeck,
+                glassesOutfit = cat.equippedGlasses,
+                hatOutfit = cat.equippedHat
+            )
+        )
+        ivCatInfoAvatar.colorFilter = null
         tvCatInfoName.text = "${stage.icon} ${cat.name} • Ngày $days"
         tvCatInfoColorName.text = "${cat.breed.flag} ${cat.breed.title} • ${stage.title} ($weight)"
         updateCatInfoCardUi(cat.dirtiness, cat.health, cat.hunger)

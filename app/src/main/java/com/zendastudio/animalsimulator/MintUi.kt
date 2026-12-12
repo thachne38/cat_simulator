@@ -9,6 +9,7 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -134,7 +135,7 @@ object MintUi {
             setPadding(dp(context, 2f), dp(context, 10f), dp(context, 2f), dp(context, 4f))
         }
 
-    fun addScrollableBody(card: LinearLayout, body: LinearLayout) {
+    fun addScrollableBody(card: LinearLayout, body: LinearLayout): ScrollView {
         val scroll = ScrollView(card.context).apply {
             clipChildren = true
             clipToPadding = true
@@ -145,19 +146,237 @@ object MintUi {
             addView(body, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         }
         card.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        return scroll
     }
 
     class MintDialogHandle(
         val dialog: Dialog,
         val body: LinearLayout,
-        val footer: LinearLayout
+        val footer: LinearLayout,
+        val titleView: TextView,
+        val badgeView: TextView,
+        val scrollView: ScrollView
     ) {
+        private val dismissListeners = mutableListOf<() -> Unit>()
+
+        init {
+            dialog.setOnDismissListener {
+                val snapshot = dismissListeners.toList()
+                dismissListeners.clear()
+                snapshot.forEach { it() }
+            }
+        }
+
+        fun setTitle(title: String) {
+            titleView.text = title
+        }
+
+        fun setBadge(badge: String?) {
+            if (badge.isNullOrBlank()) {
+                badgeView.visibility = View.GONE
+            } else {
+                badgeView.text = badge
+                badgeView.visibility = View.VISIBLE
+            }
+        }
+
+        fun renderInPlace(
+            preserveScroll: Boolean = true,
+            render: (body: LinearLayout, footer: LinearLayout) -> Unit
+        ) {
+            val savedY = if (preserveScroll) scrollView.scrollY else 0
+            body.removeAllViews()
+            footer.removeAllViews()
+            footer.visibility = View.GONE
+            render(body, footer)
+            scrollView.post {
+                scrollView.scrollTo(0, if (preserveScroll) savedY else 0)
+            }
+        }
+
+        fun addOnDismissListener(listener: () -> Unit) {
+            dismissListeners.add(listener)
+        }
+
         fun show() {
-            dialog.show()
+            if (!dialog.isShowing) {
+                dialog.show()
+            }
         }
 
         fun dismiss() {
             if (dialog.isShowing) dialog.dismiss()
+        }
+    }
+
+    /**
+     * Persistent in-place Mint overlay sheet host for full-screen Canvas scenes (FarmScreen, ParkScreen).
+     * Mounts the dimmed backdrop & rounded Mint card ONCE and updates title, badge, navigation button,
+     * and scrollable body IN-PLACE without closing/reopening or flickering.
+     */
+    class MintOverlaySheetHost(
+        private val hostContainer: FrameLayout
+    ) {
+        private var shade: FrameLayout? = null
+        private var card: MaxWidthCardLayout? = null
+        private var titleView: TextView? = null
+        private var badgeView: TextView? = null
+        private var headerBtn: Button? = null
+        private var scrollView: ScrollView? = null
+        private var bodyContainer: LinearLayout? = null
+
+        private var onHeaderClickAction: () -> Unit = {}
+        private var onBackdropClickAction: () -> Unit = {}
+
+        val isShowing: Boolean
+            get() = shade != null
+
+        private class MaxWidthCardLayout(
+            context: Context,
+            var maxWidthPx: Int
+        ) : LinearLayout(context) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                val width = min(MeasureSpec.getSize(widthMeasureSpec), maxWidthPx)
+                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
+            }
+        }
+
+        fun showOrUpdate(
+            title: String,
+            badge: String? = null,
+            maxWidthDp: Float = 460f,
+            showBack: Boolean = false,
+            preserveScroll: Boolean = true,
+            onHeaderAction: () -> Unit,
+            onBackdropClick: () -> Unit,
+            renderBody: (LinearLayout) -> Unit
+        ) {
+            val context = hostContainer.context
+            onHeaderClickAction = onHeaderAction
+            onBackdropClickAction = onBackdropClick
+
+            val wasShowing = isShowing
+            val targetMaxW = dp(context, maxWidthDp)
+
+            if (!wasShowing) {
+                val newShade = FrameLayout(context).apply {
+                    setBackgroundColor(0x740F2C27)
+                    setPadding(dp(context, 12f), dp(context, 12f), dp(context, 12f), dp(context, 12f))
+                    setOnClickListener { onBackdropClickAction() }
+                }
+                val newCard = MaxWidthCardLayout(context, targetMaxW).apply {
+                    orientation = LinearLayout.VERTICAL
+                    isClickable = true
+                    elevation = dp(context, 12f).toFloat()
+                    setPadding(dp(context, 16f), dp(context, 12f), dp(context, 16f), dp(context, 14f))
+                    background = popupDrawable(context, 24f)
+                    clipToOutline = true
+                }
+
+                val heading = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
+                val tvTitle = TextView(context).apply {
+                    textSize = 17f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(TEXT_PRIMARY)
+                    maxLines = 1
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+                heading.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+
+                val tvBadge = badgeView(context, "").apply {
+                    visibility = View.GONE
+                }
+                heading.addView(tvBadge, LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = dp(context, 8f) })
+
+                val btnAction = pillButton(context, "✕", MINT_SECONDARY, TEXT_PRIMARY, radiusDp = 13f, textSizeSp = 13f) {
+                    onHeaderClickAction()
+                }.apply {
+                    setPadding(0, 0, 0, 0)
+                    minHeight = dp(context, 34f)
+                    minimumHeight = dp(context, 34f)
+                }
+                heading.addView(btnAction, LinearLayout.LayoutParams(dp(context, 36f), dp(context, 36f)))
+                newCard.addView(heading)
+
+                newCard.addView(
+                    View(context).apply { setBackgroundColor(0x88CBE8DF.toInt()) },
+                    LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 1.5f)).apply {
+                        topMargin = dp(context, 8f)
+                        bottomMargin = dp(context, 8f)
+                    }
+                )
+
+                val rows = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(context, 1f), dp(context, 2f), dp(context, 1f), dp(context, 8f))
+                }
+                val sv = addScrollableBody(newCard, rows)
+                newShade.addView(
+                    newCard,
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER)
+                )
+                hostContainer.addView(
+                    newShade,
+                    FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                )
+
+                shade = newShade
+                card = newCard
+                titleView = tvTitle
+                badgeView = tvBadge
+                headerBtn = btnAction
+                scrollView = sv
+                bodyContainer = rows
+
+                newCard.alpha = 0f
+                newCard.scaleX = 0.92f
+                newCard.scaleY = 0.92f
+                newCard.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(155L).start()
+            } else {
+                card?.let { existingCard ->
+                    if (existingCard.maxWidthPx != targetMaxW) {
+                        existingCard.maxWidthPx = targetMaxW
+                        existingCard.requestLayout()
+                    }
+                }
+            }
+
+            titleView?.text = title
+            badgeView?.let { bv ->
+                if (badge.isNullOrBlank()) {
+                    bv.visibility = View.GONE
+                } else {
+                    bv.text = badge
+                    bv.visibility = View.VISIBLE
+                }
+            }
+            headerBtn?.apply {
+                text = if (showBack) "❮" else "✕"
+                contentDescription = if (showBack) "Quay lại" else "Đóng"
+            }
+
+            val sv = scrollView ?: return
+            val rows = bodyContainer ?: return
+            val savedY = if (wasShowing && preserveScroll) sv.scrollY else 0
+            rows.removeAllViews()
+            renderBody(rows)
+            sv.post {
+                sv.scrollTo(0, savedY)
+            }
+        }
+
+        fun dismiss() {
+            shade?.let { hostContainer.removeView(it) }
+            shade = null
+            card = null
+            titleView = null
+            badgeView = null
+            headerBtn = null
+            scrollView = null
+            bodyContainer = null
         }
     }
 
@@ -202,18 +421,20 @@ object MintUi {
             setTypeface(null, Typeface.BOLD)
             setTextColor(TEXT_PRIMARY)
             maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
         }
         header.addView(tvTitle, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
-        if (subtitleBadge != null) {
-            header.addView(
-                badgeView(context, subtitleBadge),
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT
-                ).apply { marginEnd = if (cancelable) dp(context, 6f) else 0 }
-            )
+        val tvBadge = badgeView(context, subtitleBadge.orEmpty()).apply {
+            visibility = if (subtitleBadge.isNullOrBlank()) View.GONE else View.VISIBLE
         }
+        header.addView(
+            tvBadge,
+            LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = if (cancelable) dp(context, 6f) else 0 }
+        )
 
         if (cancelable) {
             val closeBtn = TextView(context).apply {
@@ -246,7 +467,7 @@ object MintUi {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(context, 2f), dp(context, 2f), dp(context, 2f), dp(context, 8f))
         }
-        addScrollableBody(card, body)
+        val scrollView = addScrollableBody(card, body)
 
         val footer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -281,7 +502,7 @@ object MintUi {
                 .start()
         }
 
-        return MintDialogHandle(dialog, body, footer)
+        return MintDialogHandle(dialog, body, footer, tvTitle, tvBadge, scrollView)
     }
 
     fun addActionRowCard(

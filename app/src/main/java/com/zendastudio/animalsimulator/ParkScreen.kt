@@ -32,6 +32,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Space
 import android.widget.TextView
+import com.zendastudio.animalsimulator.domain.ParkPopupGateway
+import com.zendastudio.animalsimulator.presentation.ParkPopupUiState
+import com.zendastudio.animalsimulator.presentation.ParkPopupViewModel
+import com.zendastudio.animalsimulator.presentation.ParkSheetPage
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.floor
@@ -178,9 +182,40 @@ class ParkScreen(
     private val stick = Joystick360View(context)
     private var stickX = 0f
     private var stickY = 0f
-    private var panel: View? = null
+    private val sheetHost = MintUi.MintOverlaySheetHost(this)
+    private val popupViewModel: ParkPopupViewModel
+    private var unsubscribePopup: (() -> Unit)? = null
+
+    private val isPanelOpen: Boolean
+        get() = sheetHost.isShowing
 
     init {
+        popupViewModel = ParkPopupViewModel(
+            gateway = object : ParkPopupGateway {
+                override val farmState: FarmState get() = this@ParkScreen.farmState
+                override val dailyState: DailyRetentionState? get() = this@ParkScreen.dailyState
+                override fun currentGold(): Int = gold()
+                override fun spendGold(amount: Int): Boolean = this@ParkScreen.spendGold(amount)
+                override fun currentCompanion(): CatProfile = companionCat
+                override fun currentStray(): StrayKittenState = strayProvider()
+                override fun nowMs(): Long = System.currentTimeMillis()
+                override fun onWarmMilkFed(cat: CatProfile) {
+                    SoundManager.playMeow(if (cat.lifeStage() == CatLifeStage.BABY_KITTEN) 1.25f else 1.0f)
+                    onMomentUnlocked(CatMoment.WARM_MILK_MEAL, cat)
+                    awardParkCare(cat, 4)
+                }
+                override fun playCoinSound() = SoundManager.playCoin()
+                override fun playHarvestSound() = SoundManager.playHarvest()
+                override fun playPopSound() = SoundManager.playPop()
+                override fun saveDailyState() {
+                    dailyState?.save(context)
+                }
+                override fun persistAndRefresh() {
+                    onChanged()
+                    refreshHud()
+                }
+            }
+        )
         onMomentUnlocked(CatMoment.PARK_FIRST_STROLL, companionCat)
         onParkDailyProgress(DailyTaskKind.EXPLORE_FISH)
 
@@ -273,8 +308,8 @@ class ParkScreen(
         stick.listener = object : Joystick360View.OnJoystickMoveListener {
             override fun onMove(dx: Float, dy: Float, strength: Float, angleDegrees: Float) {
                 if (strength > 0.05f && sittingBenchSpot != null) sittingBenchSpot = null
-                stickX = if (panel == null) dx else 0f
-                stickY = if (panel == null) dy else 0f
+                stickX = if (!isPanelOpen) dx else 0f
+                stickY = if (!isPanelOpen) dy else 0f
                 parkView.stopAutoWalk()
                 parkView.postInvalidateOnAnimation()
             }
@@ -295,6 +330,15 @@ class ParkScreen(
         refreshHud()
         parkView.updateActionUi()
         notice("🌳 Đi về bất kỳ hướng nào để khám phá Công Viên mở rộng cùng ${companionCat.name}!")
+        unsubscribePopup = popupViewModel.uiState.observe { popupState ->
+            renderPopupState(popupState)
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        unsubscribePopup?.invoke()
+        unsubscribePopup = null
+        super.onDetachedFromWindow()
     }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
@@ -392,7 +436,7 @@ class ParkScreen(
     fun back() {
         when {
             subtitleBar != null -> closeSubtitleBar()
-            panel != null -> closePanel()
+            popupViewModel.uiState.value.isOpen -> popupViewModel.close()
             else -> {
                 onChanged()
                 onExitHome()
@@ -413,83 +457,67 @@ class ParkScreen(
 
     private fun closePanel() {
         closeSubtitleBar()
-        panel?.let { removeView(it) }
-        panel = null
-        refreshHud()
-        parkView.updateActionUi()
-        parkView.postInvalidateOnAnimation()
+        if (popupViewModel.uiState.value.isOpen) {
+            popupViewModel.close()
+        } else if (sheetHost.isShowing) {
+            sheetHost.dismiss()
+            refreshHud()
+            parkView.updateActionUi()
+            parkView.postInvalidateOnAnimation()
+        }
     }
 
-    private fun sheet(title: String, badge: String? = null): LinearLayout {
-        closePanel()
+    private fun renderPopupState(ui: ParkPopupUiState) {
+        val page = ui.page
+        if (page == null) {
+            if (sheetHost.isShowing) {
+                sheetHost.dismiss()
+                refreshHud()
+                parkView.updateActionUi()
+                parkView.postInvalidateOnAnimation()
+            }
+            return
+        }
+
+        closeSubtitleBar()
         stickX = 0f
         stickY = 0f
         parkView.stopAutoWalk()
 
-        val shade = FrameLayout(context).apply {
-            setBackgroundColor(0x780F2C27)
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            setOnClickListener { closePanel() }
+        val title = when (page) {
+            ParkSheetPage.SwitchCompanion -> "🐾 Chọn Bé Mèo Đi Dạo Cùng Bạn"
+            ParkSheetPage.CafeCart -> "☕ Xe Sữa Ấm • Cô Bán Sữa"
+            ParkSheetPage.StrayKitten -> "🐾 Mèo Con Đi Lạc Bên Bụi Hoa"
         }
-        val maxW = dp(510)
-        val card = object : LinearLayout(context) {
-            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-                val width = minOf(MeasureSpec.getSize(widthMeasureSpec), maxW)
-                super.onMeasure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), heightMeasureSpec)
-            }
-        }.apply {
-            orientation = LinearLayout.VERTICAL
-            isClickable = true
-            elevation = dp(12).toFloat()
-            setPadding(dp(16), dp(12), dp(16), dp(16))
-            background = MintUi.popupDrawable(context, 26f)
-            clipToOutline = true
+        val badge = when (page) {
+            ParkSheetPage.SwitchCompanion -> "${householdCats.size} bé"
+            ParkSheetPage.CafeCart -> "🪙 ${ui.gold}"
+            ParkSheetPage.StrayKitten -> "Tin cậy: ${ui.strayTrust}%"
         }
 
-        val header = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
-        header.addView(
-            TextView(context).apply {
-                text = title
-                textSize = 18f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(MintUi.TEXT_PRIMARY)
-            },
-            LinearLayout.LayoutParams(0, -2, 1f)
-        )
-        if (badge != null) {
-            header.addView(MintUi.badgeView(context, badge), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-        }
-        header.addView(
-            button("✕", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) { closePanel() }.apply { setPadding(0, 0, 0, 0) },
-            LinearLayout.LayoutParams(dp(38), dp(38))
-        )
-        card.addView(header)
-        card.addView(
-            View(context).apply { setBackgroundColor(0x99FFFFFF.toInt()) },
-            LinearLayout.LayoutParams(-1, dp(2)).apply {
-                topMargin = dp(8)
-                bottomMargin = dp(8)
+        sheetHost.showOrUpdate(
+            title = title,
+            badge = badge,
+            maxWidthDp = 510f,
+            showBack = false,
+            preserveScroll = ui.preserveScroll,
+            onHeaderAction = { popupViewModel.close() },
+            onBackdropClick = { popupViewModel.close() }
+        ) { rows ->
+            when (page) {
+                ParkSheetPage.SwitchCompanion -> renderSwitchCompanionBody(rows)
+                ParkSheetPage.CafeCart -> renderCafeCartBody(rows, ui.feedback)
+                ParkSheetPage.StrayKitten -> renderStrayKittenBody(rows, ui.feedback)
             }
-        )
-
-        val rows = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(2), dp(2), dp(8))
         }
-        MintUi.addScrollableBody(card, rows)
-        shade.addView(card, LayoutParams(-1, -2, Gravity.CENTER))
-        panel = shade
         parkView.updateActionUi()
-        addView(shade, LayoutParams(-1, -1))
-        card.alpha = 0f
-        card.scaleX = 0.92f
-        card.scaleY = 0.92f
-        card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(160L).start()
-        return rows
     }
 
     private fun openSwitchCompanionSheet() {
-        val rows = sheet("🐾 Chọn Bé Mèo Đi Dạo Cùng Bạn", "${householdCats.size} bé")
+        popupViewModel.open(ParkSheetPage.SwitchCompanion)
+    }
+
+    private fun renderSwitchCompanionBody(rows: LinearLayout) {
         householdCats.forEach { cat ->
             val stage = cat.lifeStage()
             val selected = cat.id == companionCat.id
@@ -505,17 +533,20 @@ class ParkScreen(
                 companionCat = cat
                 parkView.syncCatToPlayer()
                 onMomentUnlocked(CatMoment.PARK_FIRST_STROLL, cat)
-                closePanel()
+                popupViewModel.close()
                 notice("🐾 Đã đổi sang đi dạo cùng ${cat.name}!")
             }
         }
     }
 
-    private fun openParkCafeCart(feedback: String? = null) {
+    private fun openParkCafeCart() {
+        popupViewModel.open(ParkSheetPage.CafeCart)
+    }
+
+    private fun renderCafeCartBody(rows: LinearLayout, feedback: String?) {
         val discountPct = dailyState?.parkDiscountPercent() ?: 0
         val friendLvl = dailyState?.parkFriendshipLevel() ?: 1
         val friendPts = dailyState?.parkNpcFriendship ?: 0
-        val rows = sheet("☕ Xe Sữa Ấm • Cô Bán Sữa", "🪙 ${gold()}")
         rows.addView(
             MintUi.infoBox(
                 context,
@@ -523,7 +554,7 @@ class ParkScreen(
                     "Mua nhanh sữa ấm cho mèo con, đồ ăn cho mèo đi lạc hoặc cho ${companionCat.name} ăn lót dạ!"
             )
         )
-        if (feedback != null) {
+        if (!feedback.isNullOrBlank()) {
             rows.addView(MintUi.sectionLabel(context, feedback))
         }
 
@@ -547,15 +578,7 @@ class ParkScreen(
                 trailingBadge = "🪙 $finalPrice",
                 highlighted = canAfford
             ) {
-                if (spendGold(finalPrice)) {
-                    SoundManager.playCoin()
-                    farmState.meals[meal] = (farmState.meals[meal] ?: 0) + 1
-                    onChanged()
-                    refreshHud()
-                    openParkCafeCart("✅ Đã mua 1 ${meal.icon} ${meal.title} cất vào túi!")
-                } else {
-                    openParkCafeCart("Chưa đủ $finalPrice 🪙! Bạn cũng có thể tự nấu tại Nhà Bếp Vườn nhé.")
-                }
+                popupViewModel.onBuyCafeMeal(meal)
             }
         }
 
@@ -582,46 +605,21 @@ class ParkScreen(
                     trailingBadge = "💐 Tặng",
                     highlighted = true
                 ) {
-                    if (farmState.consumeProduce(fl, 1)) {
-                        val gain = dailyState?.giftFlowerToParkNpc(fl) ?: 12
-                        dailyState?.save(context)
-                        SoundManager.playHarvest()
-                        val bonusTreat = (dailyState?.parkNpcFriendship ?: 0) >= 40
-                        if (bonusTreat) {
-                            farmState.meals[FarmMeal.WARM_KITTEN_MILK] = (farmState.meals[FarmMeal.WARM_KITTEN_MILK] ?: 0) + 1
-                        }
-                        onChanged()
-                        openParkCafeCart(
-                            if (bonusTreat) "💐 Cô Bán Sữa cực thích ${fl.title} (+$gain 💕) và tặng lại bạn 1 🍼 Sữa ấm!"
-                            else "💐 Cô Bán Sữa rất vui khi nhận ${fl.title} (+$gain 💕 thân thiết)!"
-                        )
-                    }
+                    popupViewModel.onGiftFlower(fl)
                 }
             }
         }
 
         if ((farmState.meals[FarmMeal.WARM_KITTEN_MILK] ?: 0) > 0) {
             rows.addView(button("🍼 Đút ngay 1 Sữa ấm cho ${companionCat.name}") {
-                if (farmState.consume(FarmMeal.WARM_KITTEN_MILK)) {
-                    SoundManager.playMeow(if (companionCat.lifeStage() == CatLifeStage.BABY_KITTEN) 1.25f else 1.0f)
-                    companionCat.hunger = (companionCat.hunger - 28).coerceAtLeast(0)
-                    companionCat.happiness = (companionCat.happiness + 20).coerceAtMost(100)
-                    companionCat.energy = (companionCat.energy + 16).coerceAtMost(100)
-                    onMomentUnlocked(CatMoment.WARM_MILK_MEAL, companionCat)
-                    awardParkCare(companionCat, 4)
-                    openParkCafeCart("💕 ${companionCat.name} uống sữa ấm ngon lành, bụng tròn xoe!")
-                }
+                popupViewModel.onFeedCompanionWarmMilk()
             }.apply {
                 layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
             })
         }
 
         rows.addView(button("💬 Tâm sự chuyện nuôi mèo với Cô Bán Sữa", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY) {
-            SoundManager.playPop()
-            val stage = companionCat.lifeStage()
-            openParkCafeCart(
-                "👩‍🍳 Cô Bán Sữa: “Ôi bé ${companionCat.name} (${companionCat.breed.flag} ${companionCat.breed.title}) đang ở giai đoạn ${stage.title} trông ngoan quá! Mèo nhà cô thích nhất là chiều mát ra công viên ngắm cá chép và làm quen với các bạn mèo hàng xóm đấy!”"
-            )
+            popupViewModel.onChatWithVendor()
         }.apply {
             layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) }
         })
@@ -837,9 +835,12 @@ class ParkScreen(
         )
     }
 
-    private fun openStrayKittenSheet(feedback: String? = null) {
+    private fun openStrayKittenSheet() {
+        popupViewModel.open(ParkSheetPage.StrayKitten)
+    }
+
+    private fun renderStrayKittenBody(rows: LinearLayout, feedback: String?) {
         val stray = strayProvider()
-        val rows = sheet("🐾 Mèo Con Đi Lạc Bên Bụi Hoa", "Tin cậy: ${stray.trust}%")
 
         val heroCard = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -876,7 +877,7 @@ class ParkScreen(
         heroCard.addView(descCol, LinearLayout.LayoutParams(0, -2, 1f))
         rows.addView(heroCard)
 
-        if (feedback != null) {
+        if (!feedback.isNullOrBlank()) {
             rows.addView(MintUi.sectionLabel(context, feedback))
         }
 
@@ -902,7 +903,7 @@ class ParkScreen(
                 val adoptedCat = onAdoptStrayKitten(chosenName, stray)
                 companionCat = adoptedCat
                 onMomentUnlocked(CatMoment.NEW_KITTEN_RESCUED, adoptedCat)
-                closePanel()
+                popupViewModel.close()
                 refreshHud()
                 notice("🎊 Chào mừng bé mèo con ${adoptedCat.name} (Ngày 1) gia nhập gia đình!")
             }.apply {
@@ -923,13 +924,7 @@ class ParkScreen(
             trailingBadge = if (petRemSec == 0L) "+15% 💕" else "⏳ ${petRemSec}s",
             highlighted = petRemSec == 0L
         ) {
-            val gain = stray.gentlePet(System.currentTimeMillis())
-            if (gain > 0) {
-                onChanged()
-                openStrayKittenSheet("💕 Bé mèo con khẽ kêu meo nhỏ rồi tiến lại gần bạn hơn (+$gain% tin cậy)!")
-            } else {
-                openStrayKittenSheet("⏳ Hãy để bé bình tĩnh thêm vài giây hoặc đút chút thức ăn ấm nhé!")
-            }
+            popupViewModel.onGentlePetStray()
         }
 
         rows.addView(MintUi.sectionLabel(context, "🍲 Đút Thức Ăn Ấm Cho Mèo Con:"))
@@ -964,11 +959,7 @@ class ParkScreen(
                     trailingBadge = gainPreview,
                     highlighted = true
                 ) {
-                    if (farmState.consume(meal)) {
-                        val gained = stray.feedMeal(meal)
-                        onChanged()
-                        openStrayKittenSheet("🥣 Bé mèo con ăn hết sạch phần ${meal.title} (+$gained% tin cậy)!")
-                    }
+                    popupViewModel.onFeedStrayMeal(meal)
                 }
             }
         }
@@ -1387,7 +1378,7 @@ class ParkScreen(
         }
 
         fun interactNearby() {
-            if (panel != null || subtitleBar != null) return
+            if (isPanelOpen || subtitleBar != null) return
             val spot = nearbySpot()
             if (spot != null && spot.id != skippedSpotId) {
                 stopAutoWalk()
@@ -1447,7 +1438,7 @@ class ParkScreen(
             if (nearNpc?.id != skippedNpcId) skippedNpcId = Int.MIN_VALUE
             val activeNpc = if (activeSpot == null) nearNpc?.takeIf { it.id != skippedNpcId } else null
 
-            val show = panel == null && subtitleBar == null && (activeSpot != null || activeNpc != null)
+            val show = !isPanelOpen && subtitleBar == null && (activeSpot != null || activeNpc != null)
             val skipVis = if (show) View.VISIBLE else View.GONE
             if (skipBtn.visibility != skipVis) skipBtn.visibility = skipVis
 
@@ -1466,7 +1457,7 @@ class ParkScreen(
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
-            if (panel != null) return false
+            if (isPanelOpen) return false
             if (event.actionMasked == MotionEvent.ACTION_UP && width > 0 && height > 0) {
                 performClick()
                 val wx = screenToWorldX(event.x)
@@ -1603,7 +1594,7 @@ class ParkScreen(
             val now = SystemClock.uptimeMillis()
             val dt = if (lastMs == 0L) 0f else ((now - lastMs).coerceIn(0L, 50L) / 1000f)
             lastMs = now
-            if (panel == null && subtitleBar == null) {
+            if (!isPanelOpen && subtitleBar == null) {
                 npcSimTimeMs += (dt * 1000f).toLong()
             }
             // Auto-close subtitle bar cleanly if player walks away with the joystick
@@ -1620,7 +1611,7 @@ class ParkScreen(
 
             val scale = worldScale()
             val worldStep = dt * FarmerAnimator.UNIFIED_SCREEN_SPEED * 760f
-            val steering = panel == null && (stickX != 0f || stickY != 0f)
+            val steering = !isPanelOpen && (stickX != 0f || stickY != 0f)
             val prevWx = playerWx
             val prevWy = playerWy
 
@@ -1959,9 +1950,11 @@ class ParkScreen(
                     5 -> {
                         drawFeatheredShadow(canvas, px, py + 2f * scale, 34f * scale, 12f * scale)
                         val movedWorld = hypot(playerWx - prevWx, playerWy - prevWy)
-                        if (now < interactUntilMs && !playerMovedThisFrame && !sitting) {
-                            val petBob = sin(now / 120.0).toFloat() * 2.5f * scale
-                            motion.drawInteracting(canvas, px, py, charH, facingRight, petBob)
+                        val pettingNow = (now < catHappyUntilMs && !catMoving && carriedLift == 0f) ||
+                            (now < interactUntilMs && !playerMovedThisFrame && !sitting)
+                        if (pettingNow) {
+                            val faceTargetRight = if (now < catHappyUntilMs && !catMoving) (catWx >= playerWx) else facingRight
+                            motion.drawPetting(canvas, px, py, charH, faceTargetRight, now / 135f)
                         } else {
                             motion.advance(if (sitting) 0f else (movedWorld * scale) / charH)
                             motion.draw(canvas, px, py, charH, facingRight, carriedLift, false)
@@ -1974,32 +1967,40 @@ class ParkScreen(
 
                         val compPack = CatBreedSprites.getPack(context.assets, companionCat.breed)
                         val poseState: CatState
+                        val visualPose: CatVisualPose
                         val bmp: Bitmap
                         when {
                             sitting -> {
                                 poseState = CatState.RELAXING
-                                bmp = if (((now / 2600L) % 2L) == 0L) compPack.groom
+                                val groomingNow = ((now / 2600L) % 2L) == 0L
+                                visualPose = if (groomingNow) CatVisualPose.GROOM else CatVisualPose.RELAX
+                                bmp = if (groomingNow) compPack.groom
                                     else compPack.relax[(now / 700L).toInt() % compPack.relax.size]
                             }
                             now < catHappyUntilMs && !catMoving && carriedLift == 0f -> {
                                 poseState = CatState.RELAXING
+                                visualPose = CatVisualPose.PET
                                 bmp = compPack.pet[((now / 280L).toInt()) % compPack.pet.size]
                             }
                             carriedLift > 0f -> {
                                 poseState = CatState.IDLE
+                                visualPose = CatVisualPose.SIT
                                 bmp = compPack.sit[0]
                             }
                             catMoving -> {
                                 poseState = CatState.MOVING
+                                visualPose = if (catFacingLeft) CatVisualPose.WALK_LEFT else CatVisualPose.WALK_RIGHT
                                 val arr = if (catFacingLeft) compPack.walkLeft else compPack.walkRight
                                 bmp = arr[(catWalkPhase.toInt().coerceAtLeast(0)) % arr.size]
                             }
                             strollMode == StrollMode.FREE_LAWN -> {
                                 poseState = CatState.PLAYING
-                                bmp = compPack.play[(now / 320L).toInt() % compPack.play.size]
+                                visualPose = CatVisualPose.PLAY
+                                bmp = compPack.pounce[(now / 300L).toInt() % compPack.pounce.size]
                             }
                             else -> {
                                 poseState = CatState.IDLE
+                                visualPose = CatVisualPose.SIT
                                 bmp = compPack.sit[(now / 900L).toInt() % compPack.sit.size]
                             }
                         }
@@ -2030,7 +2031,8 @@ class ParkScreen(
                             glassesOutfit = companionCat.equippedGlasses,
                             hatOutfit = companionCat.equippedHat,
                             drawAmbientFx = true,
-                            isDedicatedBreedSprite = true
+                            isDedicatedBreedSprite = true,
+                            visualPose = visualPose
                         )
                         if (now < catHappyUntilMs && !catMoving && carriedLift == 0f) {
                             val strokeWave = sin(now / 135.0).toFloat()
@@ -2071,7 +2073,7 @@ class ParkScreen(
                         val nx = worldToScreenX(nWx)
                         val ny = worldToScreenY(nWy)
                         if (nx in -160f..(width + 160f) && ny in -160f..(height + 160f)) {
-                            val paused = panel != null || subtitleBar != null
+                            val paused = isPanelOpen || subtitleBar != null
                             val dirRight = if (paused) (playerWx >= nWx) else (-sin(angle) >= 0.0)
                             val nh = charH * 0.92f
                             drawFeatheredShadow(canvas, nx, ny + 2f * scale, 28f * scale, 10f * scale)
@@ -2091,7 +2093,7 @@ class ParkScreen(
                         val cx = worldToScreenX(cWx)
                         val cy = worldToScreenY(cWy)
                         if (cx in -140f..(width + 140f) && cy in -140f..(height + 140f)) {
-                            val paused = panel != null || subtitleBar != null
+                            val paused = isPanelOpen || subtitleBar != null
                             val dirLeft = -sin(catAngle) < 0.0
                             val nx = worldToScreenX(nWx)
                             val ny = worldToScreenY(nWy) - charH * 0.40f
@@ -2120,8 +2122,14 @@ class ParkScreen(
                                 timeSec = now / 1000f,
                                 seedOffset = w.id * 1.9f,
                                 walkPhase = phaseVal,
+                                neckOutfit = if (w.id % 2 == 0) CatOutfit.GOLD_BELL else CatOutfit.RED_BOW,
                                 drawAmbientFx = false,
-                                isDedicatedBreedSprite = true
+                                isDedicatedBreedSprite = true,
+                                visualPose = when {
+                                    paused -> CatVisualPose.SIT
+                                    dirLeft -> CatVisualPose.WALK_LEFT
+                                    else -> CatVisualPose.WALK_RIGHT
+                                }
                             )
                         }
                     }

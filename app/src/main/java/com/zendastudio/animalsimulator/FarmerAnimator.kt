@@ -34,10 +34,22 @@ internal class FarmerAnimator(
         if (female) R.drawable.farmer_female_motion else R.drawable.farmer_male_motion,
         BitmapFactory.Options().apply { inSampleSize = 2 }
     )
+    private val rawFishing = BitmapFactory.decodeResource(
+        resources,
+        if (female) R.drawable.farmer_female_fishing else R.drawable.farmer_male_fishing,
+        BitmapFactory.Options().apply { inScaled = false }
+    )
+    private val rawPetting = BitmapFactory.decodeResource(
+        resources,
+        if (female) R.drawable.farmer_female_petting else R.drawable.farmer_male_petting,
+        BitmapFactory.Options().apply { inScaled = false }
+    )
     private var currentStyle: PlayerStyle = initialStyle
     private var customCoatBmp: Bitmap? = decodeCustomCoat(initialStyle)
     private var idle: Bitmap = OutfitBitmapRecolorer.recolor(rawIdle, initialStyle, female, "idle")
     private var sheet: Bitmap = OutfitBitmapRecolorer.recolor(rawSheet, initialStyle, female, "sheet")
+    private var fishingBmp: Bitmap = OutfitBitmapRecolorer.recolor(rawFishing, initialStyle, female, "fishing")
+    private var pettingBmp: Bitmap = OutfitBitmapRecolorer.recolor(rawPetting, initialStyle, female, "petting")
 
     private fun decodeCustomCoat(style: PlayerStyle): Bitmap? {
         val resId = OutfitBitmapRecolorer.customFullBodyDrawable(style, female) ?: return null
@@ -72,6 +84,8 @@ internal class FarmerAnimator(
         customCoatBmp = decodeCustomCoat(style)
         idle = OutfitBitmapRecolorer.recolor(rawIdle, style, female, "idle")
         sheet = OutfitBitmapRecolorer.recolor(rawSheet, style, female, "sheet")
+        fishingBmp = OutfitBitmapRecolorer.recolor(rawFishing, style, female, "fishing")
+        pettingBmp = OutfitBitmapRecolorer.recolor(rawPetting, style, female, "petting")
     }
 
     fun advance(bodyLengths: Float) {
@@ -88,6 +102,69 @@ internal class FarmerAnimator(
         }
         val pose = if (bobPx >= 0f) 4 else 5
         drawAtlasPose(canvas, x, y, height, right, pose)
+    }
+
+    /**
+     * Draws the dedicated standing-with-bamboo-rod fishing sprite (recolored to match player's outfit)
+     * and returns the exact screen coordinates `(tipX, tipY)` of the bamboo rod tip for the dynamic line!
+     */
+    fun drawFishing(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        height: Float,
+        right: Boolean,
+        rodPullDeg: Float = 0f
+    ): Pair<Float, Float> {
+        val bmp = fishingBmp
+        val drawH = height * 1.03f
+        val drawW = drawH * bmp.width / bmp.height.coerceAtLeast(1)
+        // Feet stand at x ≈ 0.67 of sprite width (facing LEFT) because the bamboo rod extends left!
+        val footPivotRatio = 0.67f
+        val left = x - drawW * footPivotRatio
+        val top = y - drawH
+
+        canvas.save()
+        if (right) canvas.scale(-1f, 1f, x, y)
+        if (rodPullDeg != 0f) canvas.rotate(rodPullDeg, x, y)
+        dest.set(left, top, left + drawW, y)
+        canvas.drawBitmap(bmp, null, dest, paint)
+        canvas.restore()
+
+        // Bamboo rod tip lies at normalized (0.045, 0.055) in the left-facing sprite
+        val localTipX = -drawW * (footPivotRatio - 0.045f)
+        val localTipY = -drawH * (1f - 0.055f)
+        val rad = Math.toRadians(rodPullDeg.toDouble())
+        val cosA = kotlin.math.cos(rad).toFloat()
+        val sinA = kotlin.math.sin(rad).toFloat()
+        val rotX = localTipX * cosA - localTipY * sinA
+        val rotY = localTipX * sinA + localTipY * cosA
+        val finalTipX = x + (if (right) -rotX else rotX)
+        val finalTipY = y + rotY
+        return finalTipX to finalTipY
+    }
+
+    /**
+     * Draws the dedicated kneeling-on-one-knee affectionate cat petting sprite with gentle stroking sway.
+     */
+    fun drawPetting(
+        canvas: Canvas,
+        x: Float,
+        y: Float,
+        height: Float,
+        right: Boolean,
+        strokePhase: Float = 0f
+    ) {
+        val bmp = pettingBmp
+        val drawH = height * 0.80f
+        val drawW = drawH * bmp.width / bmp.height.coerceAtLeast(1)
+        val sway = kotlin.math.sin(strokePhase) * 2.2f
+        canvas.save()
+        if (right) canvas.scale(-1f, 1f, x, y)
+        canvas.rotate(sway, x, y)
+        dest.set(x - drawW * 0.56f, y - drawH, x + drawW * 0.44f, y)
+        canvas.drawBitmap(bmp, null, dest, paint)
+        canvas.restore()
     }
 
     /** Draws an explicit 4-frame walk step (0..3) or idle (-1) — ideal for animated strolling NPCs! */

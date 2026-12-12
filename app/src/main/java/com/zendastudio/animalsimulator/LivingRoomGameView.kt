@@ -1075,7 +1075,8 @@ class LivingRoomGameView @JvmOverloads constructor(
             ?: return false
         return when (item.type) {
             GameItemType.FOOD_BOWL -> usingCat.state == CatState.EATING
-            GameItemType.YARN_BALL, GameItemType.TOY_MOUSE -> usingCat.state == CatState.PLAYING
+            // Only hide the standalone yarn ball (drawn inside play_1..4); keep mouse, scratching post, cat tree, aquarium & wheel visible!
+            GameItemType.YARN_BALL -> usingCat.state == CatState.PLAYING
             else -> false
         }
     }
@@ -1779,7 +1780,18 @@ class LivingRoomGameView @JvmOverloads constructor(
                 frames[idx]
             }
             CatState.EATING -> pack.eat[((animTimeSec * 4.8f).toInt()) % pack.eat.size]
-            CatState.PLAYING -> pack.play[((animTimeSec * 5.2f).toInt()) % pack.play.size]
+            CatState.PLAYING -> when (cat.activeInteractingItem?.type) {
+                GameItemType.YARN_BALL -> pack.play[((animTimeSec * 5.2f).toInt()) % pack.play.size]
+                GameItemType.SCRATCHING_POST, GameItemType.CAT_TREE ->
+                    pack.scratch[((animTimeSec * 6.2f).toInt()) % pack.scratch.size]
+                GameItemType.FISH_AQUARIUM ->
+                    pack.watch[((animTimeSec * 2.8f).toInt()) % pack.watch.size]
+                GameItemType.CAT_WHEEL -> {
+                    val frames = if (cat.facingLeft) pack.walkLeft else pack.walkRight
+                    frames[((animTimeSec * 12f).toInt()) % frames.size]
+                }
+                else -> pack.pounce[((animTimeSec * 5.4f).toInt()) % pack.pounce.size]
+            }
             CatState.RELAXING -> {
                 if (cat.socialAction == SocialAction.GROOM_FRIEND) pack.groom
                 else pack.relax[((animTimeSec * 2.0f).toInt()) % pack.relax.size]
@@ -1796,8 +1808,7 @@ class LivingRoomGameView @JvmOverloads constructor(
         val py = vToWorldY(playerV)
         val ph = roomRect.width() * HOME_PLAYER_HEIGHT
         if (livePetTimerSec > 0f && !carried) {
-            val petBob = sin(animTimeSec * 9.5f) * 3f
-            motion?.drawInteracting(canvas, px, py, ph, !playerLeft, petBob)
+            motion?.drawPetting(canvas, px, py, ph, !playerLeft, animTimeSec * 7.2f)
         } else {
             motion?.draw(
                 canvas,
@@ -2021,25 +2032,62 @@ class LivingRoomGameView @JvmOverloads constructor(
         cat.headScreenX = sx
         cat.headScreenY = destRect.top + baseCatSize * 0.08f
 
+        val playItemType = cat.activeInteractingItem?.type
+        val visualPose = when {
+            isBeingPetted -> CatVisualPose.PET
+            cat.state == CatState.RELAXING && cat.socialAction == SocialAction.GROOM_FRIEND -> CatVisualPose.GROOM
+            cat.state == CatState.PLAYING -> when (playItemType) {
+                GameItemType.SCRATCHING_POST, GameItemType.CAT_TREE -> CatVisualPose.SCRATCH
+                GameItemType.FISH_AQUARIUM -> CatVisualPose.WATCH
+                GameItemType.CAT_WHEEL -> if (cat.facingLeft) CatVisualPose.WALK_LEFT else CatVisualPose.WALK_RIGHT
+                else -> CatVisualPose.PLAY
+            }
+            else -> CatPoseAnchorRegistry.resolveVisualPose(cat.state, cat.facingLeft)
+        }
+        val animState = when {
+            isBeingPetted -> CatState.RELAXING
+            cat.state == CatState.PLAYING && playItemType == GameItemType.CAT_WHEEL -> CatState.MOVING
+            cat.state == CatState.PLAYING && playItemType == GameItemType.FISH_AQUARIUM -> CatState.IDLE
+            else -> cat.state
+        }
+
         CatAnimationEngine.drawAnimatedCat(
             canvas = canvas,
             bmp = bmp,
             bounds = destRect,
-            state = if (isBeingPetted) CatState.RELAXING else cat.state,
+            state = animState,
             facingLeft = cat.facingLeft,
             breed = cat.breed,
             furColor = cat.furColor,
             timeSec = animTimeSec,
             seedOffset = cat.id * 1.17f,
-            walkPhase = cat.walkCycleDist,
+            walkPhase = if (playItemType == GameItemType.CAT_WHEEL && cat.state == CatState.PLAYING) animTimeSec * 9f else cat.walkCycleDist,
             happy = isBeingPetted || (cat.happiness >= 90 && cat.state == CatState.IDLE),
             backOutfit = cat.equippedBack,
             neckOutfit = cat.equippedNeck,
             glassesOutfit = cat.equippedGlasses,
             hatOutfit = cat.equippedHat,
             drawAmbientFx = true,
-            isDedicatedBreedSprite = true
+            isDedicatedBreedSprite = true,
+            visualPose = visualPose
         )
+
+        // Crisp scratch-swipe arcs & tiny sisal puffs when clawing Scratching Post or Cat Tree!
+        if (cat.state == CatState.PLAYING &&
+            (playItemType == GameItemType.SCRATCHING_POST || playItemType == GameItemType.CAT_TREE)
+        ) {
+            val swipePhase = (animTimeSec * 4.5f) % 1f
+            val alpha = ((1f - swipePhase) * 210).toInt().coerceIn(0, 255)
+            val swX = destRect.left + destRect.width() * 0.14f
+            val swY = destRect.top + destRect.height() * (0.34f + swipePhase * 0.24f)
+            catFocusRingPaint.color = Color.argb(alpha, 255, 245, 224)
+            catFocusRingPaint.strokeWidth = (baseCatSize * 0.022f).coerceAtLeast(1.8f)
+            for (k in -1..1) {
+                val off = k * baseCatSize * 0.045f
+                canvas.drawLine(swX + off, swY - baseCatSize * 0.06f, swX + off - baseCatSize * 0.04f, swY + baseCatSize * 0.05f, catFocusRingPaint)
+            }
+            catFocusRingPaint.color = Color.parseColor("#26A69A")
+        }
     }
 
     private fun drawPlacedItem(canvas: Canvas, item: PlacedItem) {

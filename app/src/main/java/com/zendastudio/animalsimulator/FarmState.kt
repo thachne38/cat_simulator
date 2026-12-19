@@ -2,6 +2,13 @@ package com.zendastudio.animalsimulator
 
 import kotlin.random.Random
 
+enum class CropRarity(val badge: String, val orderPremiumMultiplier: Float) {
+    COMMON("", 1.0f),
+    UNCOMMON("🌿 Vụ giờ", 1.18f),
+    RARE("💎 Quý hiếm", 1.50f),
+    LEGENDARY("👑 Huyền thoại", 1.85f)
+}
+
 enum class FarmCrop(
     val title: String,
     val icon: String,
@@ -9,23 +16,49 @@ enum class FarmCrop(
     val growSeconds: Int,
     val minLevel: Int = 1,
     val xpReward: Int = 10,
-    val harvestYield: Int = 2
+    val harvestYield: Int = 2,
+    val rarity: CropRarity = CropRarity.COMMON
 ) {
-    CARROT("Cà rốt", "🥕", 10, 60, 1, 8, 2),
-    CAT_GRASS("Cỏ mèo", "🌿", 8, 55, 1, 7, 2),
-    SUNFLOWER("Hoa hướng dương", "🌻", 14, 95, 1, 11, 2),
-    OATS("Yến mạch", "🌾", 12, 100, 1, 10, 3),
-    CORN("Bắp", "🌽", 15, 120, 1, 12, 2),
-    PUMPKIN("Bí đỏ", "🎃", 22, 180, 1, 16, 2),
-    TOMATO("Cà chua", "🍅", 20, 120, 2, 15, 2),
-    TULIP("Hoa tulip", "🌷", 18, 130, 2, 16, 2),
-    SWEET_POTATO("Khoai lang", "🍠", 26, 165, 3, 20, 2),
-    GARDEN_ROSE("Hoa hồng vườn", "🌹", 28, 175, 3, 22, 2),
-    STRAWBERRY("Dâu tây", "🍓", 36, 210, 4, 26, 2),
-    ROYAL_CATNIP("Bạc hà hoàng gia", "✨", 48, 270, 5, 35, 1);
+    CAT_GRASS("Cỏ mèo", "🌿", 10, 180, 1, 8, 2, CropRarity.COMMON),
+    CARROT("Cà rốt", "🥕", 12, 300, 1, 10, 2, CropRarity.COMMON),
+    OATS("Yến mạch", "🌾", 15, 900, 1, 14, 3, CropRarity.COMMON),
+    CORN("Bắp", "🌽", 20, 1800, 1, 18, 2, CropRarity.COMMON),
+    SUNFLOWER("Hoa hướng dương", "🌻", 28, 3600, 1, 26, 2, CropRarity.UNCOMMON),
+    TOMATO("Cà chua", "🍅", 30, 3600, 2, 28, 2, CropRarity.UNCOMMON),
+    PUMPKIN("Bí đỏ", "🎃", 42, 7200, 1, 38, 2, CropRarity.UNCOMMON),
+    TULIP("Hoa tulip", "🌷", 45, 7200, 2, 40, 2, CropRarity.UNCOMMON),
+    SWEET_POTATO("Khoai lang mật", "🍠", 62, 10800, 3, 56, 2, CropRarity.RARE),
+    GARDEN_ROSE("Hoa hồng vườn", "🌹", 76, 14400, 3, 68, 2, CropRarity.RARE),
+    STRAWBERRY("Dâu tây quý", "🍓", 88, 14400, 4, 78, 2, CropRarity.RARE),
+    ROYAL_CATNIP("Bạc hà hoàng gia", "✨", 165, 86400, 5, 190, 1, CropRarity.LEGENDARY);
+
+    val isRare: Boolean get() = rarity == CropRarity.RARE || rarity == CropRarity.LEGENDARY
 
     /** Balanced per-unit raw crop value used to keep order & meal pricing inflation-free. */
-    val unitValue: Int get() = ((seedPrice + harvestYield - 1) / harvestYield).coerceAtLeast(4)
+    val unitValue: Int get() = ((seedPrice + harvestYield - 1) / harvestYield).coerceAtLeast(5)
+
+    /** Value per harvested unit when fulfilled in Village Orders (rewards patience on 1h-24h crops). */
+    val orderUnitValue: Int get() = (unitValue * rarity.orderPremiumMultiplier).toInt().coerceAtLeast(unitValue + 2)
+
+    companion object {
+        fun formatDuration(totalSeconds: Long): String {
+            val sec = totalSeconds.coerceAtLeast(0L)
+            if (sec == 0L) return "Xong"
+            val days = sec / 86400L
+            val hours = (sec % 86400L) / 3600L
+            val mins = (sec % 3600L) / 60L
+            val remSec = sec % 60L
+            return when {
+                days > 0L && hours > 0L -> "${days} ngày ${hours}g"
+                days > 0L -> "$days ngày"
+                hours > 0L && mins > 0L -> "${hours}g ${mins}p"
+                hours > 0L -> "${hours}g"
+                mins > 0L && remSec > 0L -> "${mins}p ${remSec}s"
+                mins > 0L -> "${mins}p"
+                else -> "${remSec}s"
+            }
+        }
+    }
 }
 
 enum class PondFish(
@@ -285,6 +318,29 @@ class FarmState(
         harvestedByCrop[plot.crop] = (harvestedByCrop[plot.crop] ?: 0) + yieldCount
         addXp(plot.crop.xpReward)
         return plot.crop
+    }
+
+    /**
+     * Cozy Spring Rain boost (Rewarded Ad placement R3): waters every growing plot and cuts
+     * its remaining grow time in half. Returns the number of plots boosted.
+     */
+    fun triggerSpringRain(now: Long): Int {
+        var boosted = 0
+        for (i in plots.indices) {
+            val plot = plots[i] ?: continue
+            val elapsedMs = (now - plot.plantedAt).coerceAtLeast(0L)
+            val totalMs = plot.crop.growSeconds * 1000L
+            val remainingMs = (totalMs - elapsedMs).coerceAtLeast(0L)
+            if (remainingMs > 0L) {
+                val shiftMs = (remainingMs / 2L).coerceAtLeast(1000L)
+                plots[i] = plot.copy(plantedAt = plot.plantedAt - shiftMs, watered = true)
+                boosted++
+            }
+        }
+        if (boosted > 0) {
+            addXp(10)
+        }
+        return boosted
     }
 
     fun canCook(meal: FarmMeal): Boolean {

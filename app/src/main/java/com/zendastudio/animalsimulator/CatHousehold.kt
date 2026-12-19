@@ -154,16 +154,38 @@ data class StrayKittenState(
     val favoriteMeal: FarmMeal,
     var trust: Int = 0,
     var lastPettedAtMs: Long = 0L,
-    val breed: CatBreed = CatBreed.VIETNAMESE_TABBY
+    val breed: CatBreed = CatBreed.VIETNAMESE_TABBY,
+    var lastFedAtMs: Long = 0L
 ) {
     val isReadyToAdopt: Boolean get() = trust >= 100
 
-    fun feedMeal(meal: FarmMeal): Int {
-        val gain = when {
-            meal == favoriteMeal -> 45
-            CatGrowth.isKittenSoftMeal(meal) -> 38
-            else -> 28
-        }
+    fun petRemainingSeconds(nowMs: Long): Long =
+        if (lastPettedAtMs <= 0L) 0L
+        else ((PET_COOLDOWN_MS - (nowMs - lastPettedAtMs)).coerceAtLeast(0L) + 999L) / 1000L
+
+    fun feedRemainingSeconds(nowMs: Long): Long =
+        if (lastFedAtMs <= 0L) 0L
+        else ((FEED_COOLDOWN_MS - (nowMs - lastFedAtMs)).coerceAtLeast(0L) + 999L) / 1000L
+
+    fun canFeed(nowMs: Long): Boolean = feedRemainingSeconds(nowMs) == 0L
+
+    fun previewMealTrustGain(meal: FarmMeal): Int = when {
+        meal == favoriteMeal -> TRUST_FAVORITE_MEAL
+        CatGrowth.isKittenSoftMeal(meal) -> TRUST_SOFT_MEAL
+        else -> TRUST_REGULAR_MEAL
+    }
+
+    fun feedMeal(meal: FarmMeal, nowMs: Long = System.currentTimeMillis()): Int {
+        if (!canFeed(nowMs)) return 0
+        lastFedAtMs = nowMs
+        val gain = previewMealTrustGain(meal)
+        trust = (trust + gain).coerceAtMost(100)
+        return gain
+    }
+
+    /** Daily Rewarded Ad bonus warm milk (1/day): gentle +14% trust without breaking 2-3 day pacing. */
+    fun feedAdBonusMilk(): Int {
+        val gain = TRUST_AD_MILK
         trust = (trust + gain).coerceAtMost(100)
         return gain
     }
@@ -171,13 +193,21 @@ data class StrayKittenState(
     fun gentlePet(nowMs: Long): Int {
         if (lastPettedAtMs > 0L && nowMs - lastPettedAtMs < PET_COOLDOWN_MS) return 0
         lastPettedAtMs = nowMs
-        val gain = 15
+        val gain = TRUST_GENTLE_PET
         trust = (trust + gain).coerceAtMost(100)
         return gain
     }
 
     companion object {
-        const val PET_COOLDOWN_MS = 12_000L
+        // 4-hour real-time cooldowns for both petting & feeding -> ~2-3 cozy days to reach 100% trust!
+        const val PET_COOLDOWN_MS = 4L * 60L * 60L * 1000L
+        const val FEED_COOLDOWN_MS = 4L * 60L * 60L * 1000L
+
+        const val TRUST_GENTLE_PET = 8
+        const val TRUST_REGULAR_MEAL = 10
+        const val TRUST_SOFT_MEAL = 13
+        const val TRUST_FAVORITE_MEAL = 16
+        const val TRUST_AD_MILK = 14
 
         private data class StrayTemplate(
             val name: String,

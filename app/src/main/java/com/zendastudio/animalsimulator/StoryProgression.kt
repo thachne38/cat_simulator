@@ -13,6 +13,11 @@ data class VillageOrder(
     val rewardGold: Int,
     val rewardXp: Int
 ) {
+    val isRareOrder: Boolean
+        get() = crops.keys.any { it.isRare } ||
+            fish.keys.any { it == PondFish.GOLDEN_KOI } ||
+            meals.keys.any { it == FarmMeal.BERRY_CATNIP_CAKE }
+
     fun canFulfill(farm: FarmState): Boolean =
         crops.all { (c, n) -> (farm.produce[c] ?: 0) >= n } &&
             fish.all { (f, n) -> (farm.fish[f] ?: 0) >= n } &&
@@ -266,16 +271,40 @@ object StoryProgression {
         val unlockedFish = PondFish.entries.filter { it.minLevel <= level }
 
         val diffTier = (level - 1).coerceIn(0, 5)
+        val rareUnlockedCrops = unlockedCrops.filter { it.isRare }
         val roll = random.nextInt(100)
         return when {
-            // Meal + side crop order (scales quantity & complexity with level)
-            roll < 38 && unlockedMeals.isNotEmpty() -> {
+            // High-Value Rare / Legendary VIP Order (3h/4h/24h prestige crops -> big payout!)
+            rareUnlockedCrops.isNotEmpty() && roll < 30 -> {
+                val rareCrop = rareUnlockedCrops[random.nextInt(rareUnlockedCrops.size)]
+                val rareQty = if (rareCrop.rarity == CropRarity.LEGENDARY) 1 else random.nextInt(1, 3)
+                val sideCandidates = unlockedCrops.filter { it != rareCrop }
+                val cropsMap = linkedMapOf(rareCrop to rareQty)
+                if (sideCandidates.isNotEmpty()) {
+                    val side = sideCandidates[random.nextInt(sideCandidates.size)]
+                    cropsMap[side] = random.nextInt(1, 3)
+                }
+                val baseValue = cropsMap.entries.sumOf { (c, qty) -> c.orderUnitValue * qty }
+                val vipBonus = if (rareCrop.rarity == CropRarity.LEGENDARY) 120 else 45 + diffTier * 8
+                VillageOrder(
+                    id = orderId,
+                    npcIcon = villager.icon,
+                    npcName = "${villager.name} (VIP)",
+                    note = quote,
+                    crops = cropsMap,
+                    rewardGold = baseValue + vipBonus,
+                    rewardXp = if (rareCrop.rarity == CropRarity.LEGENDARY) 95 else 42 + diffTier * 6
+                )
+            }
+            // Meal + side crop order (tight anti-inflation margin for standard crops)
+            roll < 58 && unlockedMeals.isNotEmpty() -> {
                 val meal = unlockedMeals[random.nextInt(unlockedMeals.size)]
-                val mealQty = if (diffTier >= 3 && random.nextInt(100) < 40) 2 else 1
+                val mealQty = if (diffTier >= 3 && meal != FarmMeal.BERRY_CATNIP_CAKE && random.nextInt(100) < 35) 2 else 1
                 val extraCrop = unlockedCrops[random.nextInt(unlockedCrops.size)]
-                val cropQty = random.nextInt(1 + diffTier / 2, 3 + diffTier / 2)
-                val baseValue = meal.price * mealQty + extraCrop.unitValue * cropQty
-                val margin = (18 + diffTier * 4).coerceAtMost(40)
+                val cropQty = if (extraCrop.rarity == CropRarity.LEGENDARY) 1 else random.nextInt(1 + diffTier / 2, 3 + diffTier / 2)
+                val baseValue = meal.price * mealQty + extraCrop.orderUnitValue * cropQty
+                val rareBonus = if (meal == FarmMeal.BERRY_CATNIP_CAKE || extraCrop.isRare) 38 else 0
+                val margin = (12 + diffTier * 3).coerceAtMost(26) + rareBonus
                 VillageOrder(
                     id = orderId,
                     npcIcon = villager.icon,
@@ -284,17 +313,18 @@ object StoryProgression {
                     crops = mapOf(extraCrop to cropQty),
                     meals = mapOf(meal to mealQty),
                     rewardGold = baseValue + margin,
-                    rewardXp = 22 + diffTier * 5
+                    rewardXp = 20 + diffTier * 5 + if (rareBonus > 0) 20 else 0
                 )
             }
             // Fresh catch + crop order
-            roll < 68 && unlockedFish.isNotEmpty() -> {
+            roll < 80 && unlockedFish.isNotEmpty() -> {
                 val chosenFish = unlockedFish[random.nextInt(unlockedFish.size)]
                 val fishQty = if (chosenFish == PondFish.GOLDEN_KOI) 1 else random.nextInt(1, 2 + (diffTier + 1) / 2)
                 val crop = unlockedCrops[random.nextInt(unlockedCrops.size)]
-                val cropQty = random.nextInt(2 + diffTier / 2, 4 + diffTier / 2)
-                val baseValue = chosenFish.baseValue * fishQty + crop.unitValue * cropQty
-                val margin = (16 + diffTier * 4).coerceAtMost(38)
+                val cropQty = if (crop.rarity == CropRarity.LEGENDARY) 1 else random.nextInt(2 + diffTier / 2, 4 + diffTier / 2)
+                val baseValue = chosenFish.baseValue * fishQty + crop.orderUnitValue * cropQty
+                val rareBonus = if (chosenFish == PondFish.GOLDEN_KOI || crop.isRare) 32 else 0
+                val margin = (10 + diffTier * 3).coerceAtMost(24) + rareBonus
                 VillageOrder(
                     id = orderId,
                     npcIcon = villager.icon,
@@ -303,20 +333,22 @@ object StoryProgression {
                     crops = mapOf(crop to cropQty),
                     fish = mapOf(chosenFish to fishQty),
                     rewardGold = baseValue + margin,
-                    rewardXp = 20 + diffTier * 5
+                    rewardXp = 18 + diffTier * 5 + if (rareBonus > 0) 16 else 0
                 )
             }
-            // Pure harvest basket order (more varieties & larger baskets at higher levels)
+            // Pure harvest basket order (modest margin for short crops to prevent gold inflation)
             else -> {
                 val first = unlockedCrops[random.nextInt(unlockedCrops.size)]
                 val secondCandidates = unlockedCrops.filter { it != first }
-                val cropsMap = linkedMapOf(first to random.nextInt(2 + diffTier / 2, 4 + diffTier))
+                val firstQty = if (first.rarity == CropRarity.LEGENDARY) 1 else random.nextInt(2 + diffTier / 2, 4 + diffTier)
+                val cropsMap = linkedMapOf(first to firstQty)
                 if (secondCandidates.isNotEmpty() && (diffTier >= 1 || random.nextBoolean())) {
                     val second = secondCandidates[random.nextInt(secondCandidates.size)]
-                    cropsMap[second] = random.nextInt(2, 3 + diffTier)
+                    val secondQty = if (second.rarity == CropRarity.LEGENDARY) 1 else random.nextInt(2, 3 + diffTier)
+                    cropsMap[second] = secondQty
                 }
-                val baseValue = cropsMap.entries.sumOf { (c, qty) -> c.unitValue * qty }
-                val margin = (14 + diffTier * 4).coerceAtMost(34)
+                val baseValue = cropsMap.entries.sumOf { (c, qty) -> c.orderUnitValue * qty }
+                val margin = (8 + diffTier * 3).coerceAtMost(22)
                 VillageOrder(
                     id = orderId,
                     npcIcon = villager.icon,
@@ -324,7 +356,7 @@ object StoryProgression {
                     note = quote,
                     crops = cropsMap,
                     rewardGold = baseValue + margin,
-                    rewardXp = 18 + diffTier * 4
+                    rewardXp = 16 + diffTier * 4
                 )
             }
         }

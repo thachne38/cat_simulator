@@ -311,6 +311,29 @@ class LivingRoomGameView @JvmOverloads constructor(
     private var petMenuCatId: Long? = null
     private val menuPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER }
 
+    // Cozy Cat Whims: periodic playful requests from the active cat for balanced bonus coins & bond XP!
+    private enum class CatWhim(val badgeText: String, val rewardGold: Int, val careBonus: Int) {
+        PET("✨ ✋ Gãi cằm (+8🪙)", 8, 3),
+        PLAY("✨ 🪶 Chơi cùng (+10🪙)", 10, 3),
+        CARRY("✨ 🤱 Bế mình (+8🪙)", 8, 2)
+    }
+    private var activeWhim: CatWhim? = null
+    private var whimCatId: Long = -1L
+    private var whimCooldownSec: Float = 14f
+    private var whimRemainingSec: Float = 0f
+
+    private fun fulfillWhimIfMatched(cat: CatProfile, kind: CatWhim) {
+        if (activeWhim != kind || whimCatId != cat.id) return
+        activeWhim = null
+        whimCatId = -1L
+        whimCooldownSec = 26f + routineRandom.nextFloat() * 14f
+        cat.happiness = (cat.happiness + 12).coerceAtMost(100)
+        awardCarePoints(cat, kind.careBonus)
+        eventListener?.onGoldEarned(kind.rewardGold)
+        SoundManager.playCoin()
+        spawnParticle(cat.u, cat.v - 0.16f, "🌟 Đúng ý! +${kind.rewardGold}🪙", Color.parseColor("#FFB300"))
+    }
+
     // Joystick 360 input vector
     private var joyDx = 0f
     private var joyDy = 0f
@@ -882,9 +905,9 @@ class LivingRoomGameView @JvmOverloads constructor(
                 foodStock.recordCatCareAction()
                 awardCarePoints(cat, 2)
                 if (cat.room == currentRoom) {
-                    spawnParticle(cat.u, cat.v - 0.12f, "🧶 Vui quá! +6🪙", Color.parseColor("#FF8A65"))
+                    spawnParticle(cat.u, cat.v - 0.12f, "🧶 Vui quá! +4🪙", Color.parseColor("#FF8A65"))
                 }
-                eventListener?.onGoldEarned(6)
+                eventListener?.onGoldEarned(4)
             }
             CatState.RELAXING -> {
                 if (completedSocial == SocialAction.GROOM_FRIEND) {
@@ -950,7 +973,7 @@ class LivingRoomGameView @JvmOverloads constructor(
         cat.dirtiness = result.dirtiness
         if (!result.advanced) return
 
-        val gold = if (result.completed) 12 else 5
+        val gold = if (result.completed) 8 else 3
         when (state) {
             CatState.BATH_TUB -> cat.happiness = (cat.happiness + 10).coerceAtMost(100)
             CatState.BATH_RINSE -> cat.health = (cat.health + 8).coerceAtMost(100)
@@ -1433,6 +1456,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                     onCatCareDailyHook?.invoke()
                     SoundManager.playMeow(if (cat.lifeStage() == CatLifeStage.BABY_KITTEN) 1.22f else 1.02f)
                     spawnParticle(cat.u, cat.v - 0.13f, "🪶 Bắt được rồi! 💕", Color.parseColor("#FF7043"))
+                    fulfillWhimIfMatched(cat, CatWhim.PLAY)
                     notifyStatsChanged()
                 }
             }
@@ -1448,6 +1472,29 @@ class LivingRoomGameView @JvmOverloads constructor(
                 cat.actionElapsedSec += dt
                 if (cat.actionElapsedSec >= cat.actionDurationSec) {
                     completeActiveAction(cat, currentAction)
+                }
+            }
+        }
+
+        // Advance Cozy Cat Whim timer (keeps hanging out at home lively & rewarding)
+        if (activeWhim != null) {
+            whimRemainingSec -= dt
+            if (whimRemainingSec <= 0f) {
+                activeWhim = null
+                whimCatId = -1L
+                whimCooldownSec = 22f + routineRandom.nextFloat() * 12f
+            }
+        } else {
+            whimCooldownSec -= dt
+            if (whimCooldownSec <= 0f) {
+                val candidate = cats.firstOrNull { it.id == activeCatId && it.room == currentRoom && it.state != CatState.SLEEPING }
+                    ?: cats.firstOrNull { it.room == currentRoom && it.state != CatState.SLEEPING }
+                if (candidate != null) {
+                    activeWhim = CatWhim.entries[routineRandom.nextInt(CatWhim.entries.size)]
+                    whimCatId = candidate.id
+                    whimRemainingSec = 32f
+                } else {
+                    whimCooldownSec = 8f
                 }
             }
         }
@@ -1861,10 +1908,12 @@ class LivingRoomGameView @JvmOverloads constructor(
         val unit = roomRect.width()
         val y = cat.headScreenY - unit * (if (showPetMenu) .112f else .024f)
         val stage = cat.lifeStage()
+        val hasGoldenWhim = activeWhim != null && whimCatId == cat.id
         val text = when {
             currentRoom == RoomType.BATH_ROOM && animTimeSec < cat.bathFinishedUntilSec -> "✨ Em sạch thơm rồi!"
             currentRoom == RoomType.BATH_ROOM && cat.id == activeCatId && (cat.bathingActive || cat.dirtiness > 0) ->
                 cat.bathRoutine.step.hint
+            hasGoldenWhim -> activeWhim!!.badgeText
             litterBox.isFull && cat.message == CatRoutine.Message.DIRTY -> "🪣 Khay cát đầy rồi!"
             cat.message == CatRoutine.Message.CALM && cats.size > 1 -> "${stage.icon} ${cat.name}"
             cat.message == CatRoutine.Message.CALM && stage != CatLifeStage.ADULT -> "${stage.icon} ${cat.name}"
@@ -1876,17 +1925,21 @@ class LivingRoomGameView @JvmOverloads constructor(
         val halfHeight = (menuPaint.descent() - menuPaint.ascent()) / 2f + unit * .006f
         val border = unit * .003f
 
-        menuPaint.color = Color.WHITE
+        menuPaint.color = if (hasGoldenWhim) 0xFFFFD54F.toInt() else Color.WHITE
         canvas.drawRoundRect(
             cat.headScreenX - halfWidth - border, y - halfHeight - border,
             cat.headScreenX + halfWidth + border, y + halfHeight + border, halfHeight, halfHeight, menuPaint
         )
-        menuPaint.color = if (cat.id == activeCatId) 0xffd9f6ec.toInt() else 0xfff2fbf8.toInt()
+        menuPaint.color = when {
+            hasGoldenWhim -> 0xFFFFF8DC.toInt()
+            cat.id == activeCatId -> 0xffd9f6ec.toInt()
+            else -> 0xfff2fbf8.toInt()
+        }
         canvas.drawRoundRect(
             cat.headScreenX - halfWidth, y - halfHeight, cat.headScreenX + halfWidth, y + halfHeight,
             halfHeight, halfHeight, menuPaint
         )
-        menuPaint.color = 0xff14423a.toInt()
+        menuPaint.color = if (hasGoldenWhim) 0xFF8A520F.toInt() else 0xff14423a.toInt()
         canvas.drawText(text, cat.headScreenX, y - (menuPaint.ascent() + menuPaint.descent()) / 2f, menuPaint)
     }
 
@@ -1944,6 +1997,7 @@ class LivingRoomGameView @JvmOverloads constructor(
             eventListener?.onMomentUnlocked(CatMoment.PURR_THERAPY, cat)
             SoundManager.playMeow(if (cat.lifeStage() == CatLifeStage.BABY_KITTEN) 1.25f else 1.0f)
             SoundManager.playPurr()
+            fulfillWhimIfMatched(cat, CatWhim.PET)
             notifyStatsChanged()
             invalidate()
             return
@@ -1967,6 +2021,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                 carriedCatId = cat.id
                 cat.u = playerU
                 cat.v = playerV
+                fulfillWhimIfMatched(cat, CatWhim.CARRY)
             }
             setCatStateInternal(cat, CatState.IDLE)
         } else {
@@ -1977,6 +2032,7 @@ class LivingRoomGameView @JvmOverloads constructor(
                 return
             }
             if (carriedCatId == cat.id) carriedCatId = null
+            fulfillWhimIfMatched(cat, CatWhim.PLAY)
             pursue(cat, toy)
         }
     }

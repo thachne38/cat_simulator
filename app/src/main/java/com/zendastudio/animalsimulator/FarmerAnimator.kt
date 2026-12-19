@@ -1,5 +1,6 @@
 package com.zendastudio.animalsimulator
 
+import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -7,7 +8,12 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import kotlin.math.floor
+import kotlin.math.roundToInt
 
 /** Feet stay anchored; only distance actually travelled advances the gait. Supports 6 outfit styles. */
 internal class FarmerAnimator(
@@ -26,6 +32,43 @@ internal class FarmerAnimator(
         const val JOYSTICK_MARGIN_BOTTOM_LAND_DP = 38
         const val JOYSTICK_MARGIN_LEFT_PORT_DP = 42
         const val JOYSTICK_MARGIN_BOTTOM_PORT_DP = 46
+
+        /**
+         * Guarantees pixel-identical joystick size and (left, bottom) coordinates across Home
+         * (ConstraintLayout), Farm (FrameLayout), and Park (FrameLayout) in every orientation.
+         */
+        fun applyUnifiedJoystickLayout(stick: View, containerW: Int, containerH: Int) {
+            val res = stick.resources
+            val d = res.displayMetrics.density
+            val isLandscape = if (containerW > 0 && containerH > 0) {
+                containerW >= containerH
+            } else {
+                res.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            }
+            val side = (JOYSTICK_SIZE_DP * d).roundToInt()
+            val leftPx = ((if (isLandscape) JOYSTICK_MARGIN_LEFT_LAND_DP else JOYSTICK_MARGIN_LEFT_PORT_DP) * d).roundToInt()
+            val bottomPx = ((if (isLandscape) JOYSTICK_MARGIN_BOTTOM_LAND_DP else JOYSTICK_MARGIN_BOTTOM_PORT_DP) * d).roundToInt()
+
+            val lp = stick.layoutParams as? ViewGroup.MarginLayoutParams ?: return
+            var changed = false
+            if (lp.width != side || lp.height != side) {
+                lp.width = side
+                lp.height = side
+                changed = true
+            }
+            if (lp.leftMargin != leftPx || lp.marginStart != leftPx || lp.bottomMargin != bottomPx) {
+                lp.setMargins(leftPx, 0, 0, bottomPx)
+                lp.marginStart = leftPx
+                changed = true
+            }
+            if (lp is FrameLayout.LayoutParams && lp.gravity != (Gravity.BOTTOM or Gravity.START)) {
+                lp.gravity = Gravity.BOTTOM or Gravity.START
+                changed = true
+            }
+            if (changed) {
+                stick.layoutParams = lp
+            }
+        }
     }
 
     private val female = avatar == R.drawable.farmer_female

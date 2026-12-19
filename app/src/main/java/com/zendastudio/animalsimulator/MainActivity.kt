@@ -28,12 +28,20 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.zendastudio.animalsimulator.data.AdMobGatewayImpl
+import com.zendastudio.animalsimulator.domain.AdGateway
 import com.zendastudio.animalsimulator.domain.DailyRetentionGateway
 import com.zendastudio.animalsimulator.domain.FoodShopGateway
+import com.zendastudio.animalsimulator.domain.GoldHubGateway
+import com.zendastudio.animalsimulator.domain.GoldPack
+import com.zendastudio.animalsimulator.domain.InterstitialPlacement
+import com.zendastudio.animalsimulator.domain.RewardedPlacement
 import com.zendastudio.animalsimulator.domain.SettingsGateway
 import com.zendastudio.animalsimulator.domain.StoryJournalGateway
 import com.zendastudio.animalsimulator.presentation.DailyRetentionViewModel
 import com.zendastudio.animalsimulator.presentation.FoodShopViewModel
+import com.zendastudio.animalsimulator.presentation.GoldHubTab
+import com.zendastudio.animalsimulator.presentation.GoldHubViewModel
 import com.zendastudio.animalsimulator.presentation.SettingsViewModel
 import com.zendastudio.animalsimulator.presentation.StoryJournalViewModel
 import java.util.Calendar
@@ -101,6 +109,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     private var goldCount = 220
     private var farmState = FarmState()
     private lateinit var dailyRetention: DailyRetentionState
+    private lateinit var adGateway: AdGateway
     private lateinit var strayKitten: StrayKittenState
     private val unlockedMoments = linkedSetOf<CatMoment>()
     private var pendingAwaySummary: OfflineCatDiary.AwaySummary? = null
@@ -189,6 +198,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
         SoundManager.init(this)
         dailyRetention = DailyRetentionState.load(this)
+        adGateway = AdMobGatewayImpl(this)
         val weatherId = getSharedPreferences("cat_home_audio", MODE_PRIVATE).getString("weather_pref", CozyWeather.AUTO.id)
         AtmosphereEngine.weatherPreference = CozyWeather.fromId(weatherId)
 
@@ -216,7 +226,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         }
 
         // Top HUD pills
-        findViewById<View>(R.id.btnGoldPill).setOnClickListener { SoundManager.playPop(); openStoryAndVillageHub() }
+        findViewById<View>(R.id.btnGoldPill).setOnClickListener { SoundManager.playPop(); openGoldHubDialog() }
         findViewById<View>(R.id.btnQuestPill).setOnClickListener { SoundManager.playPop(); openStoryAndVillageHub() }
         findViewById<View>(R.id.btnCatStatusPill).setOnClickListener { SoundManager.playPop(); showCatInfoCard(focusCamera = true) }
         btnDailyRewards.setOnClickListener { SoundManager.playPop(); openDailyRetentionDialog() }
@@ -256,7 +266,12 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             savePlayerStateToDatabase()
         }
         btnZoomReset.setOnClickListener {
-            gameView.resetZoom()
+            SoundManager.playPop()
+            if (gameView.currentZoom < 1.15f) {
+                gameView.focusOnCatWithZoom(1.38f)
+            } else {
+                gameView.resetZoom()
+            }
             savePlayerStateToDatabase()
         }
 
@@ -343,20 +358,15 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     private fun applyJoystickMarginsForOrientation(config: Configuration) {
-        val isLand = config.orientation == Configuration.ORIENTATION_LANDSCAPE
-        val lp = joystick360.layoutParams as? androidx.constraintlayout.widget.ConstraintLayout.LayoutParams ?: return
-        val sizePx = MintUi.dp(this, FarmerAnimator.JOYSTICK_SIZE_DP.toFloat())
-        lp.width = sizePx
-        lp.height = sizePx
-        lp.marginStart = MintUi.dp(
-            this,
-            (if (isLand) FarmerAnimator.JOYSTICK_MARGIN_LEFT_LAND_DP else FarmerAnimator.JOYSTICK_MARGIN_LEFT_PORT_DP).toFloat()
-        )
-        lp.bottomMargin = MintUi.dp(
-            this,
-            (if (isLand) FarmerAnimator.JOYSTICK_MARGIN_BOTTOM_LAND_DP else FarmerAnimator.JOYSTICK_MARGIN_BOTTOM_PORT_DP).toFloat()
-        )
-        joystick360.layoutParams = lp
+        val mainView = findViewById<View>(R.id.main)
+        val w = mainView?.width ?: 0
+        val h = mainView?.height ?: 0
+        if (w > 0 && h > 0) {
+            FarmerAnimator.applyUnifiedJoystickLayout(joystick360, w, h)
+        } else {
+            val isLand = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+            FarmerAnimator.applyUnifiedJoystickLayout(joystick360, if (isLand) 1920 else 1080, if (isLand) 1080 else 1920)
+        }
     }
 
     private fun applyAvatarChoice(female: Boolean) {
@@ -842,7 +852,8 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                     updateQuestHudUi()
                     updateDailyBadgeUi()
                 }
-            }
+            },
+            adGateway = adGateway
         )
 
         val handle = MintUi.createDialog(
@@ -874,6 +885,20 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                     highlighted = state.canCheckInToday
                 ) {
                     viewModel.onClaimCheckIn()
+                }
+
+                if (state.canDoubleCheckInWithAd) {
+                    MintUi.addActionRowCard(
+                        context = this,
+                        parent = body,
+                        iconText = "🎬",
+                        titleText = "Xem QC nhận x2 Quà Điểm Danh hôm nay!",
+                        subtitleText = "Tự nguyện xem 1 quảng cáo ngắn để nhận gấp đôi quà hôm nay (1 lần/ngày)",
+                        trailingBadge = "🎬 x2 Quà",
+                        highlighted = true
+                    ) {
+                        viewModel.onDoubleCheckInWithAd()
+                    }
                 }
 
                 // Compact 7-day strip summary
@@ -1023,6 +1048,23 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
                 ) {
                     viewModel.onSwitchGender()
                 }
+                val isLandscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                MintUi.addActionRowCard(
+                    context = this,
+                    parent = body,
+                    iconText = "📱",
+                    titleText = "Hướng màn hình: ${if (isLandscapeNow) "Ngang (Landscape)" else "Dọc (Portrait)"}",
+                    subtitleText = "Chạm để xoay nhanh giữa chế độ ngang và dọc",
+                    trailingBadge = "🔄 Xoay",
+                    highlighted = false
+                ) {
+                    SoundManager.playPop()
+                    requestedOrientation = if (isLandscapeNow) {
+                        ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    } else {
+                        ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    }
+                }
                 body.addView(
                     MintUi.infoBox(
                         this,
@@ -1082,6 +1124,16 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
     private fun openFarm() {
         if (farmScreen != null) return
+        adGateway.maybeShowInterstitial(
+            placement = InterstitialPlacement.SCENE_TRANSITION_FARM,
+            completedChapters = farmState.currentChapterIndex
+        ) {
+            launchFarmNow()
+        }
+    }
+
+    private fun launchFarmNow() {
+        if (farmScreen != null) return
         closePark()
         cardShopModal.visibility = View.GONE
         cardCatInfo.visibility = View.GONE
@@ -1091,6 +1143,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             avatarRes = avatarRes,
             playerStyle = playerStyle,
             state = farmState,
+            adGateway = adGateway,
             gold = { goldCount },
             placedItemsProvider = { gameView.allPlacedItems },
             onPlant = { index, crop ->
@@ -1165,6 +1218,16 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
 
     private fun openPark(companionCatId: Long = gameView.activeCatId) {
         if (parkScreen != null) return
+        adGateway.maybeShowInterstitial(
+            placement = InterstitialPlacement.SCENE_TRANSITION_PARK,
+            completedChapters = farmState.currentChapterIndex
+        ) {
+            launchParkNow(companionCatId)
+        }
+    }
+
+    private fun launchParkNow(companionCatId: Long) {
+        if (parkScreen != null) return
         closeFarm()
         cardShopModal.visibility = View.GONE
         cardCatInfo.visibility = View.GONE
@@ -1178,6 +1241,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             initialCompanionId = companionCatId,
             farmState = farmState,
             dailyState = dailyRetention,
+            adGateway = adGateway,
             strayProvider = { strayKitten },
             onAdoptStrayKitten = { chosenName, rescued ->
                 val nextId = (gameView.cats.maxOfOrNull { it.id } ?: 0L) + 1L
@@ -1261,6 +1325,227 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     // ---- Mint Styled Popups & Dialogs ----
+
+    private fun openGoldHubDialog(initialTab: GoldHubTab = GoldHubTab.SPIN_WHEEL) {
+        val viewModel = GoldHubViewModel(
+            gateway = object : GoldHubGateway {
+                override fun currentGold(): Int = goldCount
+                override fun grantGold(amount: Int) = addGold(amount)
+                override fun onWinSound(isJackpot: Boolean) {
+                    SoundManager.playCoin()
+                    if (isJackpot) SoundManager.playHappyChirp()
+                }
+                override fun onClickSound() = SoundManager.playPop()
+                override fun purchaseGoldPack(pack: GoldPack, onResult: (Boolean, String) -> Unit) {
+                    showGoldPackCheckoutConfirm(pack, onResult)
+                }
+            },
+            adGateway = adGateway
+        )
+        if (initialTab != GoldHubTab.SPIN_WHEEL) {
+            viewModel.onSelectTab(initialTab)
+        }
+
+        val handle = MintUi.createDialog(
+            context = this,
+            title = "🪙 Kho Vàng & Vòng Quay",
+            subtitleBadge = "🪙 $goldCount",
+            maxWidthDp = 500f
+        )
+
+        // Persistent mounted views so GoldSpinWheelView animates smoothly without ever recreating!
+        val tabRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        lateinit var btnTabSpin: android.widget.Button
+        lateinit var btnTabBuy: android.widget.Button
+
+        btnTabSpin = MintUi.pillButton(this, "🎡 Vòng Quay QC", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13f) {
+            viewModel.onSelectTab(GoldHubTab.SPIN_WHEEL)
+        }
+        btnTabBuy = MintUi.pillButton(this, "💎 Mua Vàng", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
+            viewModel.onSelectTab(GoldHubTab.BUY_GOLD)
+        }
+        tabRow.addView(btnTabSpin, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        tabRow.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1))
+        tabRow.addView(btnTabBuy, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        handle.body.addView(tabRow)
+
+        val feedbackBanner = MintUi.infoBox(this, "", 12.2f).apply {
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(MintUi.TEXT_PRIMARY)
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 8f) }
+        }
+        handle.body.addView(feedbackBanner)
+
+        // ---- Tab 1: Lucky Gold Spin Wheel (10 Rewarded Ads / Day) ----
+        val spinSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 8f) }
+        }
+        val spinSubInfo = MintUi.infoBox(
+            this,
+            "Xem 1 quảng cáo thưởng để quay 1 lượt (10 – 500 🪙). Mỗi ngày tối đa 10 lượt quay giúp bạn kiếm thêm vàng mà không lo lạm phát!",
+            11.8f
+        )
+        spinSection.addView(spinSubInfo, LinearLayout.LayoutParams(-1, -2))
+
+        val wheelView = GoldSpinWheelView(this)
+        spinSection.addView(
+            wheelView,
+            LinearLayout.LayoutParams(MintUi.dp(this, 236f), MintUi.dp(this, 236f)).apply {
+                topMargin = MintUi.dp(this@MainActivity, 8f)
+                bottomMargin = MintUi.dp(this@MainActivity, 6f)
+            }
+        )
+
+        val btnSpinAction = MintUi.pillButton(
+            context = this,
+            label = "🎬 Xem QC & Quay Vàng!",
+            fillColor = MintUi.MINT_PRIMARY,
+            textColor = Color.WHITE,
+            radiusDp = 16f,
+            textSizeSp = 14f
+        ) {
+            viewModel.onWatchAdAndSpin()
+        }
+        spinSection.addView(
+            btnSpinAction,
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 4f) }
+        )
+        handle.body.addView(spinSection)
+
+        // ---- Tab 2: Balanced Gold Shop (Pure Gold Packs) ----
+        val buySection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = MintUi.dp(this@MainActivity, 8f) }
+        }
+        buySection.addView(
+            MintUi.infoBox(
+                this,
+                "Chọn gói vàng bạn muốn mua để cộng trực tiếp vào số dư vàng của bạn:",
+                11.8f
+            )
+        )
+        GoldPack.entries.forEach { pack ->
+            val tagPrefix = pack.highlightTag?.let { "[$it] " } ?: ""
+            MintUi.addActionRowCard(
+                context = this,
+                parent = buySection,
+                iconText = pack.icon,
+                titleText = "${pack.title} • ${pack.totalGold} 🪙",
+                subtitleText = "$tagPrefix${pack.description}",
+                trailingBadge = pack.priceVndLabel,
+                highlighted = pack.highlightTag != null
+            ) {
+                viewModel.onBuyGoldPack(pack)
+            }
+        }
+        handle.body.addView(buySection)
+
+        var handledSpinToken = 0L
+
+        val unsubscribe = viewModel.uiState.observe { state ->
+            handle.setBadge("🪙 ${state.currentGold}")
+
+            val spinSelected = state.selectedTab == GoldHubTab.SPIN_WHEEL
+            btnTabSpin.text = "🎡 Vòng Quay (${state.remainingSpinsToday}/${state.maxSpinsPerDay})"
+            btnTabSpin.background = MintUi.cardDrawable(
+                this,
+                if (spinSelected) MintUi.MINT_PRIMARY else MintUi.MINT_SECONDARY,
+                Color.WHITE,
+                14f,
+                1.3f
+            )
+            btnTabSpin.setTextColor(if (spinSelected) Color.WHITE else MintUi.TEXT_PRIMARY)
+
+            btnTabBuy.background = MintUi.cardDrawable(
+                this,
+                if (!spinSelected) MintUi.MINT_PRIMARY else MintUi.MINT_SECONDARY,
+                Color.WHITE,
+                14f,
+                1.3f
+            )
+            btnTabBuy.setTextColor(if (!spinSelected) Color.WHITE else MintUi.TEXT_PRIMARY)
+
+            spinSection.visibility = if (spinSelected) View.VISIBLE else View.GONE
+            buySection.visibility = if (!spinSelected) View.VISIBLE else View.GONE
+
+            if (state.feedback.isNullOrBlank()) {
+                feedbackBanner.visibility = View.GONE
+            } else {
+                feedbackBanner.text = state.feedback
+                feedbackBanner.visibility = View.VISIBLE
+            }
+
+            btnSpinAction.isEnabled = !state.isSpinning && state.remainingSpinsToday > 0
+            btnSpinAction.text = when {
+                state.isSpinning -> "🎡 Đang quay..."
+                state.remainingSpinsToday > 0 -> "🎬 Xem QC & Quay Vàng (còn ${state.remainingSpinsToday}/${state.maxSpinsPerDay})"
+                else -> "⏳ Đã hết 10 lượt hôm nay (Hẹn mai nhé!)"
+            }
+
+            // Trigger smooth animated wheel rotation exactly once per spin token
+            val sliceToSpin = state.activeSpinSlice
+            if (state.isSpinning && sliceToSpin != null && state.activeSpinToken != handledSpinToken) {
+                handledSpinToken = state.activeSpinToken
+                wheelView.spinToSlice(
+                    sliceIndex = sliceToSpin.index,
+                    onTick = { SoundManager.playPop() },
+                    onFinished = { viewModel.onSpinAnimationFinished(sliceToSpin) }
+                )
+            }
+        }
+
+        handle.addOnDismissListener {
+            wheelView.cancelSpin()
+            unsubscribe()
+        }
+        handle.show()
+    }
+
+    private fun showGoldPackCheckoutConfirm(
+        pack: GoldPack,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        val confirm = MintUi.createDialog(
+            context = this,
+            title = "${pack.icon} Xác Nhận Mua Vàng",
+            subtitleBadge = pack.priceVndLabel,
+            maxWidthDp = 420f
+        )
+        val bonusLine = if (pack.bonusGold > 0) " (gồm ${pack.baseGold} + ${pack.bonusGold} 🪙 thưởng)" else ""
+        confirm.body.addView(
+            MintUi.infoBox(
+                this,
+                "Gói: ${pack.title}\n" +
+                    "Nhận ngay: ${pack.totalGold} 🪙$bonusLine\n" +
+                    "Giá niêm yết: ${pack.priceVndLabel}\n" +
+                    "Mã SKU Google Play: ${pack.productId}\n\n" +
+                    "🧪 Đang ở bản thử nghiệm (Test Billing): bấm Xác Nhận để cộng vàng kiểm thử trực tiếp. Khi xuất bản lên Google Play chỉ cần nối BillingClient vào SKU trên.",
+                12f
+            )
+        )
+        confirm.footer.visibility = View.VISIBLE
+        confirm.footer.addView(
+            MintUi.pillButton(this, "Hủy", MintUi.MINT_SECONDARY, MintUi.TEXT_PRIMARY, textSizeSp = 13f) {
+                SoundManager.playPop()
+                confirm.dismiss()
+            }
+        )
+        confirm.footer.addView(Space(this), LinearLayout.LayoutParams(MintUi.dp(this, 8f), 1))
+        confirm.footer.addView(
+            MintUi.pillButton(this, "✅ Xác Nhận (${pack.priceVndLabel})", MintUi.MINT_PRIMARY, Color.WHITE, textSizeSp = 13f) {
+                confirm.dismiss()
+                onResult(true, "🎉 Đã nhận +${pack.totalGold} 🪙 từ gói ${pack.title}!")
+            }
+        )
+        confirm.show()
+    }
 
     private fun openShopMenuDialog() {
         val handle = MintUi.createDialog(
@@ -1976,13 +2261,20 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
             val btnAction = view.findViewById<TextView>(R.id.btnItemAction)
 
             preview.itemType = item
-            btnAction.text = "🪙 ${item.price}"
-            val affordable = goldCount >= item.price
-            btnAction.setBackgroundResource(if (affordable) R.drawable.bg_tab_selected else R.drawable.bg_mint_gold_pill)
-            btnAction.setTextColor(if (affordable) Color.WHITE else MintUi.TEXT_GOLD)
+            if (item.isRewardedAdItem) {
+                val prog = adGateway.policy.getItemAdProgress(item.id)
+                btnAction.text = if (item.rewardedAdsRequired <= 1) "🎬 Miễn phí" else "🎬 $prog/${item.rewardedAdsRequired}"
+                btnAction.setBackgroundResource(R.drawable.bg_mint_gold_pill)
+                btnAction.setTextColor(MintUi.TEXT_GOLD)
+            } else {
+                btnAction.text = "🪙 ${item.price}"
+                val affordable = goldCount >= item.price
+                btnAction.setBackgroundResource(if (affordable) R.drawable.bg_tab_selected else R.drawable.bg_mint_gold_pill)
+                btnAction.setTextColor(if (affordable) Color.WHITE else MintUi.TEXT_GOLD)
+            }
 
             val buyClickListener = View.OnClickListener {
-                onBuyShopItemClicked(item)
+                onBuyShopItemClicked(item) { notifyDataSetChanged() }
             }
             view.setOnClickListener(buyClickListener)
             btnAction.setOnClickListener(buyClickListener)
@@ -2027,7 +2319,38 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
         }
     }
 
-    private fun onBuyShopItemClicked(itemType: GameItemType) {
+    private fun onBuyShopItemClicked(itemType: GameItemType, onInPlaceRefresh: () -> Unit = {}) {
+        if (itemType.isRewardedAdItem) {
+            if (!adGateway.isRewardedAvailable(RewardedPlacement.SHOP_EXCLUSIVE_ITEM)) {
+                Toast.makeText(
+                    this,
+                    "Bạn đã dùng hết 6 lượt QC nhận nội thất đẹp hôm nay rồi, hẹn ngày mai nhé!",
+                    Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
+            adGateway.showRewarded(
+                placement = RewardedPlacement.SHOP_EXCLUSIVE_ITEM,
+                onRewardEarned = {
+                    val (progress, earned) = adGateway.policy.recordItemAdProgress(itemType.id, itemType.rewardedAdsRequired)
+                    if (earned) {
+                        SoundManager.playCoin()
+                        cardShopModal.visibility = View.GONE
+                        gameView.placeNewItemInRoom(itemType)
+                        Toast.makeText(this, "🎉 Đã nhận miễn phí ${itemType.icon} từ Quà Quảng Cáo!", Toast.LENGTH_SHORT).show()
+                    } else {
+                        SoundManager.playPop()
+                        onInPlaceRefresh()
+                        Toast.makeText(this, "🎬 Đã tích $progress/${itemType.rewardedAdsRequired} lượt xem QC cho ${itemType.icon}!", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onClosedWithoutReward = {
+                    Toast.makeText(this, "ℹ️ Hãy xem hết quảng cáo để tích lượt nhận ${itemType.icon} nhé!", Toast.LENGTH_SHORT).show()
+                }
+            )
+            return
+        }
+
         if (goldCount < itemType.price) {
             Toast.makeText(this, "Chưa đủ vàng để mua món này!", Toast.LENGTH_SHORT).show()
             return
@@ -2169,7 +2492,7 @@ class MainActivity : AppCompatActivity(), LivingRoomGameView.GameEventListener {
     }
 
     override fun onZoomChanged(zoomScale: Float) {
-        btnZoomReset.text = "${(zoomScale * 100).roundToInt()}%"
+        btnZoomReset.text = "🔍 ${(zoomScale * 100).roundToInt()}%"
     }
 
     override fun onGoldEarned(amount: Int) {

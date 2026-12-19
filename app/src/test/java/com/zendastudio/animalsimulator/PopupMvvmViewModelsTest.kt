@@ -248,10 +248,10 @@ class PopupMvvmViewModelsTest {
         vm.open(ParkSheetPage.StrayKitten)
         vm.onGentlePetStray()
         assertEquals(ParkSheetPage.StrayKitten, vm.uiState.value.page)
-        assertEquals(15, vm.uiState.value.strayTrust)
+        assertEquals(StrayKittenState.TRUST_GENTLE_PET, vm.uiState.value.strayTrust)
 
         vm.onFeedStrayMeal(FarmMeal.WARM_KITTEN_MILK)
-        assertTrue(vm.uiState.value.strayTrust > 15)
+        assertTrue(vm.uiState.value.strayTrust > StrayKittenState.TRUST_GENTLE_PET)
         assertEquals(0, farm.meals[FarmMeal.WARM_KITTEN_MILK])
     }
 

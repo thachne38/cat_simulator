@@ -2,12 +2,15 @@ package com.zendastudio.animalsimulator.presentation
 
 import com.zendastudio.animalsimulator.FarmCrop
 import com.zendastudio.animalsimulator.FarmMeal
+import com.zendastudio.animalsimulator.domain.AdGateway
 import com.zendastudio.animalsimulator.domain.BuyParkCafeMealUseCase
+import com.zendastudio.animalsimulator.domain.ClaimFreeStrayMilkUseCase
 import com.zendastudio.animalsimulator.domain.FeedCompanionWarmMilkUseCase
 import com.zendastudio.animalsimulator.domain.FeedStrayMealUseCase
 import com.zendastudio.animalsimulator.domain.GentlePetStrayUseCase
 import com.zendastudio.animalsimulator.domain.GiftFlowerToVendorUseCase
 import com.zendastudio.animalsimulator.domain.ParkPopupGateway
+import com.zendastudio.animalsimulator.domain.RewardedPlacement
 
 sealed interface ParkSheetPage {
     data object SwitchCompanion : ParkSheetPage
@@ -19,6 +22,7 @@ data class ParkPopupUiState(
     val page: ParkSheetPage? = null,
     val gold: Int = 0,
     val strayTrust: Int = 0,
+    val remainingStrayMilkAds: Int = 0,
     val feedback: String? = null,
     val preserveScroll: Boolean = false,
     val revision: Long = 0L
@@ -32,13 +36,15 @@ data class ParkPopupUiState(
  * overlay never flashes or re-animates while open.
  */
 class ParkPopupViewModel(
-    private val gateway: ParkPopupGateway
+    private val gateway: ParkPopupGateway,
+    private val adGateway: AdGateway? = null
 ) {
     private val buyMealUseCase = BuyParkCafeMealUseCase(gateway)
     private val giftFlowerUseCase = GiftFlowerToVendorUseCase(gateway)
     private val feedWarmMilkUseCase = FeedCompanionWarmMilkUseCase(gateway)
     private val gentlePetStrayUseCase = GentlePetStrayUseCase(gateway)
     private val feedStrayMealUseCase = FeedStrayMealUseCase(gateway)
+    private val claimFreeStrayMilkUseCase = ClaimFreeStrayMilkUseCase(gateway)
 
     val uiState = UiStateHolder(ParkPopupUiState())
 
@@ -49,6 +55,7 @@ class ParkPopupViewModel(
                 page = page,
                 gold = gateway.currentGold(),
                 strayTrust = gateway.currentStray().trust,
+                remainingStrayMilkAds = adGateway?.remainingRewardedToday(RewardedPlacement.STRAY_FREE_MILK) ?: 0,
                 feedback = feedback,
                 preserveScroll = preserveScroll,
                 revision = prev.revision + 1L
@@ -97,5 +104,24 @@ class ParkPopupViewModel(
     fun onFeedStrayMeal(meal: FarmMeal) {
         val res = feedStrayMealUseCase(meal)
         emitPage(page = ParkSheetPage.StrayKitten, feedback = res.message, preserveScroll = true)
+    }
+
+    fun onClaimFreeStrayMilkWithAd() {
+        val ads = adGateway ?: return
+        if (!ads.isRewardedAvailable(RewardedPlacement.STRAY_FREE_MILK)) return
+        ads.showRewarded(
+            placement = RewardedPlacement.STRAY_FREE_MILK,
+            onRewardEarned = {
+                val res = claimFreeStrayMilkUseCase()
+                emitPage(page = ParkSheetPage.StrayKitten, feedback = res.message, preserveScroll = true)
+            },
+            onClosedWithoutReward = {
+                emitPage(
+                    page = ParkSheetPage.StrayKitten,
+                    feedback = "ℹ️ Bạn đã đóng quảng cáo sớm nên chưa nhận Sữa ấm miễn phí.",
+                    preserveScroll = true
+                )
+            }
+        )
     }
 }

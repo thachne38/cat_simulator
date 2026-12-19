@@ -10,14 +10,16 @@ class StoryProgressionTest {
     fun wateringSpeedsUpRemainingGrowTimeOncePerPlot() {
         val farm = FarmState()
         farm.tilled.add(0)
-        assertTrue(farm.plant(0, FarmCrop.CORN, 50, 1000L)) // 120s crop
-        assertEquals(100L, farm.plots[0]!!.remainingSeconds(21_000L))
+        assertTrue(farm.plant(0, FarmCrop.CORN, 50, 1000L)) // 1800s (30m) crop
+        val expectedBefore = FarmCrop.CORN.growSeconds - 20L
+        assertEquals(expectedBefore, farm.plots[0]!!.remainingSeconds(21_000L))
 
         val chargesBefore = farm.waterCharges
         assertTrue(farm.waterPlot(0, 21_000L))
         assertEquals(chargesBefore - 1, farm.waterCharges)
-        // 40% reduction of 100s -> 60s remaining
-        assertEquals(60L, farm.plots[0]!!.remainingSeconds(21_000L))
+        // 40% reduction of remaining time
+        val expectedAfter = (expectedBefore * (100L - FarmState.WATER_SPEEDUP_PERCENT)) / 100L
+        assertEquals(expectedAfter, farm.plots[0]!!.remainingSeconds(21_000L))
         // Cannot water same plot twice
         assertFalse(farm.waterPlot(0, 22_000L))
 

@@ -63,7 +63,8 @@ enum class GameItemType(
     val icon: String,
     val triggerState: CatState?,
     val isFloorFlat: Boolean = false,
-    val autoAlignWall: Boolean = false
+    val autoAlignWall: Boolean = false,
+    val rewardedAdsRequired: Int = 0
 ) {
     // 1. Đồ chơi cho mèo (CAT_TOYS)
     FOOD_BOWL("food_bowl", ShopCategory.CAT_TOYS, 50, "🍲", CatState.EATING),
@@ -77,7 +78,7 @@ enum class GameItemType(
     POTTED_PLANT("potted_plant", ShopCategory.PLANTS, 90, "🪴", null),
     CACTUS_POT("cactus_pot", ShopCategory.PLANTS, 70, "🌵", null),
     SUNFLOWER_VASE("sunflower_vase", ShopCategory.PLANTS, 110, "🌻", null),
-    BONSAI_TREE("bonsai_tree", ShopCategory.PLANTS, 180, "🌳", CatState.RELAXING),
+    BONSAI_TREE("bonsai_tree", ShopCategory.PLANTS, 180, "🌳", CatState.RELAXING, rewardedAdsRequired = 1),
 
     // 3. Đồ điện tử (ELECTRONICS)
     SMART_TV("smart_tv", ShopCategory.ELECTRONICS, 250, "📺", CatState.RELAXING, autoAlignWall = true),
@@ -92,8 +93,8 @@ enum class GameItemType(
     // Các bộ Sofa thiết kế khác nhau (Isometric theo góc tường)
     SOFA_CHAIR("sofa_chair", ShopCategory.HOUSEHOLD, 220, "🛋️", CatState.SLEEPING, autoAlignWall = true),
     SOFA_CORNER_L("sofa_corner_l", ShopCategory.HOUSEHOLD, 320, "🛋️", CatState.SLEEPING),
-    SOFA_ROYAL_VELVET("sofa_royal_velvet", ShopCategory.HOUSEHOLD, 280, "🛋️", CatState.SLEEPING, autoAlignWall = true),
-    SOFA_PINK_CUTE("sofa_pink_cute", ShopCategory.HOUSEHOLD, 240, "🛋️", CatState.RELAXING, autoAlignWall = true),
+    SOFA_ROYAL_VELVET("sofa_royal_velvet", ShopCategory.HOUSEHOLD, 280, "🛋️", CatState.SLEEPING, autoAlignWall = true, rewardedAdsRequired = 2),
+    SOFA_PINK_CUTE("sofa_pink_cute", ShopCategory.HOUSEHOLD, 240, "🛋️", CatState.RELAXING, autoAlignWall = true, rewardedAdsRequired = 1),
 
     // Các bộ Bàn Ghế thiết kế khác nhau (Isometric theo góc gạch & cạnh tường)
     WOOD_TABLE("wood_table", ShopCategory.HOUSEHOLD, 160, "🪑", CatState.RELAXING, autoAlignWall = true),
@@ -103,7 +104,7 @@ enum class GameItemType(
 
     DOUBLE_BED("double_bed", ShopCategory.HOUSEHOLD, 340, "🛏️", CatState.SLEEPING, autoAlignWall = true),
     SINGLE_BED("single_bed", ShopCategory.HOUSEHOLD, 210, "🛌", CatState.SLEEPING, autoAlignWall = true),
-    BUNK_BED("bunk_bed", ShopCategory.HOUSEHOLD, 430, "🛏️", CatState.SLEEPING, autoAlignWall = true),
+    BUNK_BED("bunk_bed", ShopCategory.HOUSEHOLD, 430, "🛏️", CatState.SLEEPING, autoAlignWall = true, rewardedAdsRequired = 3),
     NIGHTSTAND("nightstand", ShopCategory.HOUSEHOLD, 85, "🗄️", null, autoAlignWall = true),
     WARDROBE("wardrobe", ShopCategory.HOUSEHOLD, 290, "🚪", null, autoAlignWall = true),
     DRESSER("dresser", ShopCategory.HOUSEHOLD, 195, "🗄️", null, autoAlignWall = true),
@@ -113,9 +114,9 @@ enum class GameItemType(
     COFFEE_TABLE("coffee_table", ShopCategory.HOUSEHOLD, 120, "☕", null, autoAlignWall = true),
     VANITY("vanity", ShopCategory.HOUSEHOLD, 260, "🪞", null, autoAlignWall = true),
     RETRO_TV("retro_tv", ShopCategory.ELECTRONICS, 185, "📺", CatState.RELAXING, autoAlignWall = true),
-    TV_CONSOLE("tv_console", ShopCategory.ELECTRONICS, 365, "📺", CatState.RELAXING, autoAlignWall = true),
+    TV_CONSOLE("tv_console", ShopCategory.ELECTRONICS, 365, "📺", CatState.RELAXING, autoAlignWall = true, rewardedAdsRequired = 2),
     RAIN_SHOWER("rain_shower", ShopCategory.HOUSEHOLD, 185, "🚿", CatState.BATH_RINSE),
-    CEDAR_TUB("cedar_tub", ShopCategory.HOUSEHOLD, 290, "🛁", CatState.BATH_TUB),
+    CEDAR_TUB("cedar_tub", ShopCategory.HOUSEHOLD, 290, "🛁", CatState.BATH_TUB, rewardedAdsRequired = 2),
     PALM("parlor_palm", ShopCategory.PLANTS, 145, "🌴", null),
     LAVENDER("lavender", ShopCategory.PLANTS, 105, "🪻", null),
     SNAKE_PLANT("snake_plant", ShopCategory.PLANTS, 115, "🌱", null),
@@ -128,11 +129,13 @@ enum class GameItemType(
     FRIDGE_CREAM("fridge_cream", ShopCategory.HOUSEHOLD, 260, "🧊", null, autoAlignWall = true),
     KITCHEN_COUNTER("kitchen_counter", ShopCategory.HOUSEHOLD, 280, "🍳", null, autoAlignWall = true),
     TREAT_PLATTER("treat_platter", ShopCategory.CAT_TOYS, 110, "🍰", CatState.RELAXING),
-    FISH_AQUARIUM("fish_aquarium", ShopCategory.ELECTRONICS, 310, "🐠", CatState.PLAYING, autoAlignWall = true),
-    CAT_WHEEL("cat_wheel", ShopCategory.CAT_TOYS, 240, "🎡", CatState.PLAYING, autoAlignWall = true),
+    FISH_AQUARIUM("fish_aquarium", ShopCategory.ELECTRONICS, 310, "🐠", CatState.PLAYING, autoAlignWall = true, rewardedAdsRequired = 2),
+    CAT_WHEEL("cat_wheel", ShopCategory.CAT_TOYS, 240, "🎡", CatState.PLAYING, autoAlignWall = true, rewardedAdsRequired = 2),
     SUN_LOUNGER("sun_lounger", ShopCategory.HOUSEHOLD, 195, "🏖️", CatState.SLEEPING, autoAlignWall = true),
     LITTER_BOX("litter_box", ShopCategory.CAT_TOYS, 75, "🪣", null, autoAlignWall = true),
     SCRATCHING_POST("scratching_post", ShopCategory.CAT_TOYS, 95, "🪵", CatState.PLAYING);
+
+    val isRewardedAdItem: Boolean get() = rewardedAdsRequired > 0
 
     companion object {
         fun fromId(id: String): GameItemType? = entries.find { it.id == id }

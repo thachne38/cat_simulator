@@ -5,6 +5,7 @@ import com.zendastudio.animalsimulator.FarmMeal
 import com.zendastudio.animalsimulator.FarmPlotZone
 import com.zendastudio.animalsimulator.FlowerBouquetRecipe
 import com.zendastudio.animalsimulator.PondFish
+import com.zendastudio.animalsimulator.domain.AdGateway
 import com.zendastudio.animalsimulator.domain.ClaimPrestigeChestUseCase
 import com.zendastudio.animalsimulator.domain.ClaimStoryChapterUseCase
 import com.zendastudio.animalsimulator.domain.CookMealUseCase
@@ -13,6 +14,8 @@ import com.zendastudio.animalsimulator.domain.DeliverOrderUseCase
 import com.zendastudio.animalsimulator.domain.FarmPopupGateway
 import com.zendastudio.animalsimulator.domain.PopupActionResult
 import com.zendastudio.animalsimulator.domain.RefreshOrderUseCase
+import com.zendastudio.animalsimulator.domain.RewardedPlacement
+import com.zendastudio.animalsimulator.domain.TriggerFarmSpringRainUseCase
 import com.zendastudio.animalsimulator.domain.UnlockFarmZoneUseCase
 
 sealed interface FarmSheetPage {
@@ -32,6 +35,8 @@ data class FarmPopupUiState(
     val page: FarmSheetPage? = null,
     val gold: Int = 0,
     val level: Int = 1,
+    val remainingOrderBonusAds: Int = 0,
+    val remainingSpringRainAds: Int = 0,
     val feedback: String? = null,
     val preserveScroll: Boolean = false,
     val revision: Long = 0L
@@ -58,17 +63,22 @@ data class FarmPopupUiState(
  * so the Mint overlay card never closes & reopens or flickers.
  */
 class FarmPopupViewModel(
-    private val gateway: FarmPopupGateway
+    private val gateway: FarmPopupGateway,
+    private val adGateway: AdGateway? = null
 ) {
     private val craftBouquetUseCase = CraftBouquetUseCase(gateway)
     private val cookMealUseCase = CookMealUseCase(gateway)
     private val refreshOrderUseCase = RefreshOrderUseCase(gateway)
     private val deliverOrderUseCase = DeliverOrderUseCase(gateway)
+    private val triggerSpringRainUseCase = TriggerFarmSpringRainUseCase(gateway)
     private val unlockZoneUseCase = UnlockFarmZoneUseCase(gateway)
     private val claimChapterUseCase = ClaimStoryChapterUseCase(gateway)
     private val claimPrestigeUseCase = ClaimPrestigeChestUseCase(gateway)
 
     val uiState = UiStateHolder(FarmPopupUiState())
+
+    val remainingSpringRainAdsToday: Int
+        get() = adGateway?.remainingRewardedToday(RewardedPlacement.FARM_SPRING_RAIN) ?: 0
 
     private fun emitPage(page: FarmSheetPage?, feedback: String?, preserveScroll: Boolean) {
         val prev = uiState.value
@@ -77,6 +87,8 @@ class FarmPopupViewModel(
                 page = page,
                 gold = gateway.currentGold(),
                 level = gateway.farmState.level,
+                remainingOrderBonusAds = adGateway?.remainingRewardedToday(RewardedPlacement.ORDER_BONUS_GOLD) ?: 0,
+                remainingSpringRainAds = remainingSpringRainAdsToday,
                 feedback = feedback,
                 preserveScroll = preserveScroll,
                 revision = prev.revision + 1L
@@ -130,6 +142,40 @@ class FarmPopupViewModel(
     fun onDeliverOrder(index: Int) {
         val res = deliverOrderUseCase(index)
         emitPage(page = FarmSheetPage.Orders, feedback = res.message, preserveScroll = true)
+    }
+
+    fun onDeliverOrderWithAdBonus(index: Int) {
+        val ads = adGateway ?: return
+        if (!ads.isRewardedAvailable(RewardedPlacement.ORDER_BONUS_GOLD)) return
+        ads.showRewarded(
+            placement = RewardedPlacement.ORDER_BONUS_GOLD,
+            onRewardEarned = {
+                val res = deliverOrderUseCase(index, adBonusGoldMultiplier = 1.5f)
+                emitPage(page = FarmSheetPage.Orders, feedback = res.message, preserveScroll = true)
+            },
+            onClosedWithoutReward = {
+                emitPage(
+                    page = FarmSheetPage.Orders,
+                    feedback = "ℹ️ Bạn đã đóng quảng cáo sớm. Đơn hàng vẫn được giữ nguyên!",
+                    preserveScroll = true
+                )
+            }
+        )
+    }
+
+    fun onTriggerSpringRainWithAd(nowMs: Long, onResult: (PopupActionResult) -> Unit) {
+        val ads = adGateway ?: return
+        if (!ads.isRewardedAvailable(RewardedPlacement.FARM_SPRING_RAIN)) return
+        ads.showRewarded(
+            placement = RewardedPlacement.FARM_SPRING_RAIN,
+            onRewardEarned = {
+                val res = triggerSpringRainUseCase(nowMs)
+                onResult(res)
+            },
+            onClosedWithoutReward = {
+                onResult(PopupActionResult(false, "ℹ️ Bạn đã đóng quảng cáo sớm nên Mưa Mùa Xuân chưa rơi."))
+            }
+        )
     }
 
     fun onUnlockZone(zone: FarmPlotZone): PopupActionResult {

@@ -32,6 +32,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Space
 import android.widget.TextView
+import com.zendastudio.animalsimulator.domain.AdGateway
 import com.zendastudio.animalsimulator.domain.ParkPopupGateway
 import com.zendastudio.animalsimulator.presentation.ParkPopupUiState
 import com.zendastudio.animalsimulator.presentation.ParkPopupViewModel
@@ -61,6 +62,7 @@ class ParkScreen(
     initialCompanionId: Long,
     private val farmState: FarmState,
     private val dailyState: DailyRetentionState? = null,
+    private val adGateway: AdGateway? = null,
     private val strayProvider: () -> StrayKittenState,
     private val onAdoptStrayKitten: (String, StrayKittenState) -> CatProfile,
     private val gold: () -> Int,
@@ -74,9 +76,9 @@ class ParkScreen(
 ) : FrameLayout(context) {
 
     enum class StrollMode(val icon: String, val label: String) {
-        LEASH("🦮", "Dắt đi dạo"),
-        FREE_LAWN("🌼", "Thả chạy cỏ"),
-        CARRIED("🤱", "Bế trên tay")
+        LEASH("🦮", "Dắt"),
+        FREE_LAWN("🌼", "Thả"),
+        CARRIED("🤱", "Bế")
     }
 
     private enum class SpotKind(val icon: String, val label: String, val ringColor: Int) {
@@ -214,7 +216,8 @@ class ParkScreen(
                     onChanged()
                     refreshHud()
                 }
-            }
+            },
+            adGateway = adGateway
         )
         onMomentUnlocked(CatMoment.PARK_FIRST_STROLL, companionCat)
         onParkDailyProgress(DailyTaskKind.EXPLORE_FISH)
@@ -266,7 +269,7 @@ class ParkScreen(
         }
         topRight.addView(switchCatBtn, LinearLayout.LayoutParams(-2, -2).apply { marginStart = dp(6) })
 
-        topRight.addView(button("📷 Ảnh", 0xF0FFFFFF.toInt(), MintUi.TEXT_PRIMARY) {
+        topRight.addView(button("📷", 0xF0FFFFFF.toInt(), MintUi.TEXT_PRIMARY) {
             SoundManager.playCamera()
             val file = PhotoAlbumManager.capturePolaroid(context, parkView, "🌳 Công Viên • ${companionCat.name}")
             notice(if (file != null) "📷 Đã lưu ảnh Polaroid vào Album Kỷ Niệm!" else "Không thể chụp ảnh lúc này.")
@@ -314,7 +317,8 @@ class ParkScreen(
                 parkView.postInvalidateOnAnimation()
             }
         }
-        addView(stick)
+        addView(stick, LayoutParams(dp(FarmerAnimator.JOYSTICK_SIZE_DP), dp(FarmerAnimator.JOYSTICK_SIZE_DP), Gravity.BOTTOM or Gravity.START))
+        FarmerAnimator.applyUnifiedJoystickLayout(stick, 0, 0)
 
         // Contextual Action + Skip Row
         val actionBar = LinearLayout(context).apply { gravity = Gravity.CENTER_VERTICAL }
@@ -344,15 +348,7 @@ class ParkScreen(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val h = MeasureSpec.getSize(heightMeasureSpec)
-        val isLandscape = w >= h
-        val side = dp(FarmerAnimator.JOYSTICK_SIZE_DP)
-        (stick.layoutParams as LayoutParams).apply {
-            width = side
-            height = side
-            gravity = Gravity.BOTTOM or Gravity.START
-            marginStart = dp(if (isLandscape) FarmerAnimator.JOYSTICK_MARGIN_LEFT_LAND_DP else FarmerAnimator.JOYSTICK_MARGIN_LEFT_PORT_DP)
-            bottomMargin = dp(if (isLandscape) FarmerAnimator.JOYSTICK_MARGIN_BOTTOM_LAND_DP else FarmerAnimator.JOYSTICK_MARGIN_BOTTOM_PORT_DP)
-        }
+        FarmerAnimator.applyUnifiedJoystickLayout(stick, w, h)
         super.onMeasure(widthMeasureSpec, heightMeasureSpec)
     }
 
@@ -507,7 +503,7 @@ class ParkScreen(
             when (page) {
                 ParkSheetPage.SwitchCompanion -> renderSwitchCompanionBody(rows)
                 ParkSheetPage.CafeCart -> renderCafeCartBody(rows, ui.feedback)
-                ParkSheetPage.StrayKitten -> renderStrayKittenBody(rows, ui.feedback)
+                ParkSheetPage.StrayKitten -> renderStrayKittenBody(rows, ui.feedback, ui.remainingStrayMilkAds)
             }
         }
         parkView.updateActionUi()
@@ -839,7 +835,7 @@ class ParkScreen(
         popupViewModel.open(ParkSheetPage.StrayKitten)
     }
 
-    private fun renderStrayKittenBody(rows: LinearLayout, feedback: String?) {
+    private fun renderStrayKittenBody(rows: LinearLayout, feedback: String?, remainingStrayMilkAds: Int) {
         val stray = strayProvider()
 
         val heroCard = LinearLayout(context).apply {
@@ -913,23 +909,52 @@ class ParkScreen(
         }
 
         val now = System.currentTimeMillis()
-        val petRemSec = if (stray.lastPettedAtMs <= 0L) 0L else
-            ((StrayKittenState.PET_COOLDOWN_MS - (now - stray.lastPettedAtMs)).coerceAtLeast(0L) + 999L) / 1000L
+        val petRemSec = stray.petRemainingSeconds(now)
+        val petRemStr = FarmCrop.formatDuration(petRemSec)
         MintUi.addActionRowCard(
             context = context,
             parent = rows,
             iconText = "✋",
-            titleText = if (petRemSec == 0L) "Ngồi xuống khẽ vuốt ve làm quen" else "Đợi bé bớt ngại (${petRemSec}s)",
-            subtitleText = "Nhẹ nhàng đưa tay cho bé ngửi mùi (+15% độ tin cậy)",
-            trailingBadge = if (petRemSec == 0L) "+15% 💕" else "⏳ ${petRemSec}s",
+            titleText = if (petRemSec == 0L) "Ngồi xuống khẽ vuốt ve làm quen" else "Đợi bé bớt ngại ($petRemStr)",
+            subtitleText = "Nhẹ nhàng đưa tay cho bé ngửi mùi (+${StrayKittenState.TRUST_GENTLE_PET}% tin cậy • mỗi 4 tiếng/lần)",
+            trailingBadge = if (petRemSec == 0L) "+${StrayKittenState.TRUST_GENTLE_PET}% 💕" else "⏳ $petRemStr",
             highlighted = petRemSec == 0L
         ) {
             popupViewModel.onGentlePetStray()
         }
 
-        rows.addView(MintUi.sectionLabel(context, "🍲 Đút Thức Ăn Ấm Cho Mèo Con:"))
+        if (remainingStrayMilkAds > 0) {
+            MintUi.addActionRowCard(
+                context = context,
+                parent = rows,
+                iconText = "🎬",
+                titleText = "Xem QC tặng 1 🍼 Sữa ấm miễn phí!",
+                subtitleText = "Đút ngay sữa ấm cho bé mèo con (+${StrayKittenState.TRUST_AD_MILK}% tin cậy • 1 lần/ngày)",
+                trailingBadge = "🎬 +${StrayKittenState.TRUST_AD_MILK}% 🍼",
+                highlighted = true
+            ) {
+                popupViewModel.onClaimFreeStrayMilkWithAd()
+            }
+        }
+
+        val feedRemSec = stray.feedRemainingSeconds(now)
+        val feedRemStr = FarmCrop.formatDuration(feedRemSec)
+        rows.addView(
+            MintUi.sectionLabel(
+                context,
+                if (feedRemSec == 0L) "🍲 Đút Thức Ăn Ấm Cho Mèo Con (Mỗi 4 tiếng/lần):"
+                else "🍲 Bé Vừa Ăn No Rồi (Quay lại sau $feedRemStr):"
+            )
+        )
         val availableMeals = FarmMeal.entries.filter { (farmState.meals[it] ?: 0) > 0 }
-        if (availableMeals.isEmpty()) {
+        if (feedRemSec > 0L) {
+            rows.addView(
+                MintUi.infoBox(
+                    context,
+                    "🍼 Bé mèo con vừa ăn no bụng và đang cuộn tròn nghỉ ngơi. Hãy quay lại thăm bé sau $feedRemStr để làm quen dần qua 2–3 ngày nhé!"
+                )
+            )
+        } else if (availableMeals.isEmpty()) {
             rows.addView(
                 MintUi.infoBox(
                     context,
@@ -946,16 +971,16 @@ class ParkScreen(
                 val qty = farmState.meals[meal] ?: 0
                 val isFav = meal == stray.favoriteMeal
                 val gainPreview = when {
-                    isFav -> "+45% 🌟"
-                    CatGrowth.isKittenSoftMeal(meal) -> "+38% 🍼"
-                    else -> "+28% 💕"
+                    isFav -> "+${StrayKittenState.TRUST_FAVORITE_MEAL}% 🌟"
+                    CatGrowth.isKittenSoftMeal(meal) -> "+${StrayKittenState.TRUST_SOFT_MEAL}% 🍼"
+                    else -> "+${StrayKittenState.TRUST_REGULAR_MEAL}% 💕"
                 }
                 MintUi.addActionRowCard(
                     context = context,
                     parent = rows,
                     iconText = meal.icon,
                     titleText = "${meal.title} (Đang có ×$qty)",
-                    subtitleText = if (isFav) "🌟 Đúng món bé thèm nhất!" else "Thức ăn thơm ngon giúp bé nhanh thân thiết",
+                    subtitleText = if (isFav) "🌟 Đúng món bé thèm nhất! (+${StrayKittenState.TRUST_FAVORITE_MEAL}% tin cậy)" else "Thức ăn thơm ngon giúp bé tin cậy bạn dần mỗi ngày",
                     trailingBadge = gainPreview,
                     highlighted = true
                 ) {

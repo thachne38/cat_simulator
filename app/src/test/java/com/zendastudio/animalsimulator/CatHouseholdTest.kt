@@ -17,14 +17,24 @@ class CatHouseholdTest {
         assertTrue(stray.furColor != CatFurColor.ORANGE)
         assertFalse(stray.isReadyToAdopt)
 
-        assertEquals(15, stray.gentlePet(10_000L))
-        // Cooldown prevents spamming pet immediately
-        assertEquals(0, stray.gentlePet(12_000L))
-        assertEquals(15, stray.gentlePet(25_000L))
+        assertEquals(StrayKittenState.TRUST_GENTLE_PET, stray.gentlePet(10_000L))
+        // Cooldown prevents spamming pet immediately (4-hour real-time cooldown)
+        assertEquals(0, stray.gentlePet(10_000L + 60_000L))
+        val visit2 = 10_000L + StrayKittenState.PET_COOLDOWN_MS
+        assertEquals(StrayKittenState.TRUST_GENTLE_PET, stray.gentlePet(visit2))
 
-        stray.feedMeal(stray.favoriteMeal) // +45 -> 75
+        // Feeding also respects 4-hour real-time cooldown (~2-3 days to adopt!)
+        assertEquals(StrayKittenState.TRUST_FAVORITE_MEAL, stray.feedMeal(stray.favoriteMeal, visit2))
+        assertEquals(0, stray.feedMeal(FarmMeal.WARM_KITTEN_MILK, visit2 + 60_000L))
         assertFalse(stray.isReadyToAdopt)
-        stray.feedMeal(FarmMeal.WARM_KITTEN_MILK) // -> 100
+
+        // Simulate steady visits over ~2.5 days until reaching 100% trust
+        var t = visit2 + StrayKittenState.FEED_COOLDOWN_MS
+        while (!stray.isReadyToAdopt) {
+            stray.gentlePet(t)
+            stray.feedMeal(stray.favoriteMeal, t)
+            t += StrayKittenState.FEED_COOLDOWN_MS
+        }
         assertEquals(100, stray.trust)
         assertTrue(stray.isReadyToAdopt)
     }

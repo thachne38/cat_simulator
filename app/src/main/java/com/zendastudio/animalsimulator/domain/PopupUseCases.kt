@@ -77,6 +77,28 @@ class ClaimDailyTaskUseCase(private val gateway: DailyRetentionGateway) {
     }
 }
 
+class DoubleDailyCheckInUseCase(private val gateway: DailyRetentionGateway) {
+    operator fun invoke(): PopupActionResult {
+        val r = gateway.retentionState
+        val streakIdx = (r.checkInStreak - 1).coerceIn(0, DailyRetentionState.CHECK_IN_REWARDS.lastIndex)
+        val reward = DailyRetentionState.CHECK_IN_REWARDS[streakIdx]
+        if (reward.gold > 0) gateway.grantGold(reward.gold)
+        if (reward.xp > 0) gateway.farmState.addXp(reward.xp)
+        reward.bonusMeal?.let { m ->
+            gateway.farmState.meals[m] = (gateway.farmState.meals[m] ?: 0) + reward.bonusMealQty
+        }
+        reward.bonusCrop?.let { c ->
+            gateway.farmState.produce[c] = (gateway.farmState.produce[c] ?: 0) + reward.bonusCropQty
+        }
+        gateway.onCheckInClaimedSound()
+        gateway.persistAndRefresh()
+        return PopupActionResult(
+            true,
+            "🎬 Đã nhân đôi Quà Điểm Danh Ngày ${reward.dayNumber}: +${reward.label}!"
+        )
+    }
+}
+
 // ==================== 2. Settings UseCases ====================
 
 interface SettingsGateway {
@@ -232,14 +254,32 @@ class RefreshOrderUseCase(private val gateway: FarmPopupGateway) {
 }
 
 class DeliverOrderUseCase(private val gateway: FarmPopupGateway) {
-    operator fun invoke(index: Int): PopupActionResult {
+    operator fun invoke(index: Int, adBonusGoldMultiplier: Float = 1f): PopupActionResult {
         val res = StoryProgression.deliverOrder(gateway.farmState, index)
             ?: return PopupActionResult(false, "Chưa đủ nông sản/món ăn để giao đơn này.")
+        val totalGold = (res.goldEarned * adBonusGoldMultiplier).toInt().coerceAtLeast(res.goldEarned)
+        val extraGold = totalGold - res.goldEarned
         gateway.playCoinSound()
-        gateway.rewardGold(res.goldEarned)
+        gateway.rewardGold(totalGold)
         gateway.persistAndRefresh()
         val lvlMsg = if (res.levelsGained > 0) " 🎉 Lên Lv.${gateway.farmState.level}!" else ""
-        return PopupActionResult(true, "✅ Giao xong: +${res.goldEarned} 🪙, +${res.xpEarned} XP!$lvlMsg")
+        val bonusMsg = if (extraGold > 0) " (gồm +$extraGold 🪙 thưởng QC 🎬)" else ""
+        return PopupActionResult(true, "✅ Giao xong: +$totalGold 🪙$bonusMsg, +${res.xpEarned} XP!$lvlMsg")
+    }
+}
+
+class TriggerFarmSpringRainUseCase(private val gateway: FarmPopupGateway) {
+    operator fun invoke(nowMs: Long): PopupActionResult {
+        val boosted = gateway.farmState.triggerSpringRain(nowMs)
+        if (boosted <= 0) {
+            return PopupActionResult(false, "Hiện chưa có ô cây đang lớn để gọi Mưa Mùa Xuân.")
+        }
+        gateway.playHarvestSound()
+        gateway.persistAndRefresh()
+        return PopupActionResult(
+            true,
+            "🌧️ Mưa Mùa Xuân đã tưới mát $boosted ô đất & rút ngắn 50% thời gian chín (+10 XP)!"
+        )
     }
 }
 
@@ -350,16 +390,37 @@ class GentlePetStrayUseCase(private val gateway: ParkPopupGateway) {
 
 class FeedStrayMealUseCase(private val gateway: ParkPopupGateway) {
     operator fun invoke(meal: FarmMeal): PopupActionResult {
+        val stray = gateway.currentStray()
+        val now = gateway.nowMs()
+        if (!stray.canFeed(now)) {
+            val remStr = FarmCrop.formatDuration(stray.feedRemainingSeconds(now))
+            return PopupActionResult(
+                false,
+                "🍼 Bé vừa ăn no bụng rồi, hãy quay lại đút tiếp sau $remStr nhé!"
+            )
+        }
         if (!gateway.farmState.consume(meal)) {
             return PopupActionResult(false, "Bạn đã hết ${meal.title} trong túi.")
         }
-        val stray = gateway.currentStray()
-        val gained = stray.feedMeal(meal)
+        val gained = stray.feedMeal(meal, now)
         gateway.persistAndRefresh()
         val extra = if (CatGrowth.isKittenSoftMeal(meal)) " 🍼" else ""
         return PopupActionResult(
             true,
             "🥣 Bé mèo con ăn hết sạch phần ${meal.title} (+$gained% tin cậy)!$extra"
+        )
+    }
+}
+
+class ClaimFreeStrayMilkUseCase(private val gateway: ParkPopupGateway) {
+    operator fun invoke(): PopupActionResult {
+        val stray = gateway.currentStray()
+        val gained = stray.feedAdBonusMilk()
+        gateway.playHarvestSound()
+        gateway.persistAndRefresh()
+        return PopupActionResult(
+            true,
+            "🎬 Đã tặng 1 🍼 Sữa ấm miễn phí! Bé mèo con uống ngon lành (+$gained% tin cậy)!"
         )
     }
 }

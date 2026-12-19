@@ -11,13 +11,16 @@ import com.zendastudio.animalsimulator.PlayerStyle
 import com.zendastudio.animalsimulator.QuestGoalProgress
 import com.zendastudio.animalsimulator.StoryChapterDef
 import com.zendastudio.animalsimulator.StoryProgression
+import com.zendastudio.animalsimulator.domain.AdGateway
 import com.zendastudio.animalsimulator.domain.BuyMealUseCase
 import com.zendastudio.animalsimulator.domain.ClaimDailyCheckInUseCase
 import com.zendastudio.animalsimulator.domain.ClaimDailyTaskUseCase
 import com.zendastudio.animalsimulator.domain.ClaimPrestigeChestUseCase
 import com.zendastudio.animalsimulator.domain.ClaimStoryChapterUseCase
 import com.zendastudio.animalsimulator.domain.DailyRetentionGateway
+import com.zendastudio.animalsimulator.domain.DoubleDailyCheckInUseCase
 import com.zendastudio.animalsimulator.domain.FoodShopGateway
+import com.zendastudio.animalsimulator.domain.RewardedPlacement
 import com.zendastudio.animalsimulator.domain.SelectWeatherUseCase
 import com.zendastudio.animalsimulator.domain.SettingsGateway
 import com.zendastudio.animalsimulator.domain.StoryJournalGateway
@@ -37,6 +40,7 @@ data class DailyTaskRowUi(
 data class DailyRetentionUiState(
     val checkInStreak: Int,
     val canCheckInToday: Boolean,
+    val canDoubleCheckInWithAd: Boolean,
     val nextCheckInDay: Int,
     val nextReward: CheckInRewardDef,
     val tasks: List<DailyTaskRowUi>,
@@ -44,10 +48,12 @@ data class DailyRetentionUiState(
 )
 
 class DailyRetentionViewModel(
-    private val gateway: DailyRetentionGateway
+    private val gateway: DailyRetentionGateway,
+    private val adGateway: AdGateway? = null
 ) {
     private val claimCheckInUseCase = ClaimDailyCheckInUseCase(gateway)
     private val claimTaskUseCase = ClaimDailyTaskUseCase(gateway)
+    private val doubleCheckInUseCase = DoubleDailyCheckInUseCase(gateway)
 
     val uiState = UiStateHolder(buildSnapshot(feedback = null))
 
@@ -55,10 +61,15 @@ class DailyRetentionViewModel(
         val today = gateway.todayDayKey()
         val r = gateway.retentionState
         r.syncToDay(today)
+        val canCheckIn = r.canCheckInToday(today)
         val nextDay = r.nextCheckInDayNumber()
+        val canDoubleAd = !canCheckIn &&
+            r.checkInStreak > 0 &&
+            adGateway?.isRewardedAvailable(RewardedPlacement.DAILY_CHECKIN_DOUBLE) == true
         return DailyRetentionUiState(
             checkInStreak = r.checkInStreak,
-            canCheckInToday = r.canCheckInToday(today),
+            canCheckInToday = canCheckIn,
+            canDoubleCheckInWithAd = canDoubleAd,
             nextCheckInDay = nextDay,
             nextReward = DailyRetentionState.CHECK_IN_REWARDS[nextDay - 1],
             tasks = DailyTaskKind.entries.map { kind ->
@@ -76,6 +87,21 @@ class DailyRetentionViewModel(
     fun onClaimCheckIn() {
         val result = claimCheckInUseCase()
         uiState.emit(buildSnapshot(feedback = result.message))
+    }
+
+    fun onDoubleCheckInWithAd() {
+        val ads = adGateway ?: return
+        if (!uiState.value.canDoubleCheckInWithAd) return
+        ads.showRewarded(
+            placement = RewardedPlacement.DAILY_CHECKIN_DOUBLE,
+            onRewardEarned = {
+                val res = doubleCheckInUseCase()
+                uiState.emit(buildSnapshot(feedback = res.message))
+            },
+            onClosedWithoutReward = {
+                uiState.emit(buildSnapshot(feedback = "ℹ️ Bạn đã đóng quảng cáo sớm nên chưa nhận thưởng x2."))
+            }
+        )
     }
 
     fun onClaimTask(task: DailyTaskKind) {

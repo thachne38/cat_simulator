@@ -39,7 +39,7 @@ class GameDatabaseHelper(context: Context) :
 
     companion object {
         private const val DATABASE_NAME = "animal_simulator.db"
-        private const val DATABASE_VERSION = 9
+        private const val DATABASE_VERSION = 10
 
         private const val TABLE_PLAYER = "player_state"
         private const val TABLE_CATS = "household_cats"
@@ -163,7 +163,8 @@ class GameDatabaseHelper(context: Context) :
                 favorite_meal TEXT NOT NULL,
                 trust INTEGER NOT NULL,
                 last_petted_ms INTEGER NOT NULL,
-                breed_id TEXT NOT NULL DEFAULT 'siamese_royal'
+                breed_id TEXT NOT NULL DEFAULT 'siamese_royal',
+                last_fed_ms INTEGER NOT NULL DEFAULT 0
             )
             """.trimIndent()
         )
@@ -190,6 +191,9 @@ class GameDatabaseHelper(context: Context) :
                 runCatching { db.execSQL("ALTER TABLE $TABLE_PLAYER ADD COLUMN player_style TEXT NOT NULL DEFAULT 'classic_cozy'") }
                 runCatching { db.execSQL("ALTER TABLE $TABLE_CATS ADD COLUMN breed_id TEXT NOT NULL DEFAULT 'vietnamese_tabby'") }
                 runCatching { db.execSQL("ALTER TABLE $TABLE_STRAY ADD COLUMN breed_id TEXT NOT NULL DEFAULT 'siamese_royal'") }
+            }
+            if (oldVersion < 10) {
+                runCatching { db.execSQL("ALTER TABLE $TABLE_STRAY ADD COLUMN last_fed_ms INTEGER NOT NULL DEFAULT 0") }
             }
             return
         }
@@ -478,6 +482,7 @@ class GameDatabaseHelper(context: Context) :
                 put("trust", stray.trust)
                 put("last_petted_ms", stray.lastPettedAtMs)
                 put("breed_id", stray.breed.id)
+                put("last_fed_ms", stray.lastFedAtMs)
             }
             db.insertWithOnConflict(TABLE_STRAY, null, strayCv, SQLiteDatabase.CONFLICT_REPLACE)
 
@@ -542,6 +547,9 @@ class GameDatabaseHelper(context: Context) :
                     lastPettedAtMs = c.getLong(c.getColumnIndexOrThrow("last_petted_ms")),
                     breed = c.getColumnIndex("breed_id").let { idx ->
                         if (idx >= 0) CatBreed.fromId(c.getString(idx)) else CatBreed.SIAMESE_ROYAL
+                    },
+                    lastFedAtMs = c.getColumnIndex("last_fed_ms").let { idx ->
+                        if (idx >= 0) c.getLong(idx) else 0L
                     }
                 )
             }
